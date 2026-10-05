@@ -7,6 +7,27 @@
 
 % This code is for the MECH544 coursework 1 which is to land a drone on a static platform 
 
-% useful info delete later
 % drone type: Robolink CoDrone EDU
-% 
+% tracking softwear:  OptiTrack
+
+
+% SETUP
+
+
+
+% Task 1: Data Acquisition and Parsing
+
+
+
+% Task 2: Signal Conditioning & Noise Filtering
+
+
+
+% Task 3: Data Visualization & Exploratory Data Analysis
+
+
+
+% Task 4: Kinematic Modeling
+
+
+
