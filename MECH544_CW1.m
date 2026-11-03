@@ -5,17 +5,6 @@
 % William Shickle    | 10868386
 % Calder Bennetts    | 10779989
 
-% This code is for the MECH544 coursework 1 which is to land a drone on a static platform 
-
-% drone type: Robolink 
-% CoDrone EDU - python based controll
-% tracking softwear:  OptiTrack  -(use in matlab) https://docs.optitrack.com/plugins/optitrack-matlab-plugin
-
-
-% SETUP
-
-
-
 % Task 1: Data Acquisition and Parsing
 
 % Capture rigid-body 6-DOF pose data (position/orientation)
@@ -38,3 +27,93 @@
 %Construct a kinematic model of the drone’s descent profile toward the
 %static platform. 
 
+
+
+Take2 = 'Group 1 Take 3 Drone.csv'; % open the file for take 2
+
+
+
+%remove the 7 headerlines from the table and create a table without them
+remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
+data_table = readtable(Take2,remove_header_2); 
+
+%avarage the coordinates for the 6 points of the rigid body to remove noise
+
+marker_data = data_table{:,3:47};
+
+% Reshape into frames x coordinates x markers
+marker_data = reshape(marker_data, [], 3, 15);
+
+% Calculate average position of each stationary marker
+marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
+
+marker_x = marker_mean(1,:);
+marker_y = marker_mean(2,:);
+marker_z = marker_mean(3,:);
+
+%set the known variables from the table
+frames = data_table{:,1}; 
+time = data_table{:,2}; 
+x_raw = data_table {:,48}; 
+y_raw = data_table {:,49}; 
+z_raw = data_table {:,50}; 
+Sample_freq = 120;
+
+% create adjustable cut off frequencies
+Freq_low = 6;
+Freq_high = 1;
+
+% create cleaned versions of the raw data 
+x_clean = fillmissing(x_raw,'linear');
+y_clean = fillmissing(y_raw,'linear');
+z_clean = fillmissing(z_raw,'linear');
+
+%create the variables for the Butterworth filter
+[b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
+[b_high,a_high] = butter(2,Freq_high/(Sample_freq/2),"high");
+
+% create a lowpass for coordinate values
+x_lowpass = filtfilt(b_low,a_low,x_clean); 
+y_lowpass = filtfilt(b_low,a_low,y_clean); 
+z_lowpass = filtfilt(b_low,a_low,z_clean); 
+
+% create a highpass for coordinate values
+x_highpass = filtfilt (b_high,a_high,x_clean); 
+y_highpass = filtfilt (b_high,a_high,y_clean); 
+z_highpass = filtfilt (b_high,a_high,z_clean); 
+
+% get the time derivative
+dt = 1/Sample_freq; 
+
+%find the velocity for each coordinate
+x_velocity = gradient(x_lowpass,dt); 
+y_velocity = gradient(y_lowpass,dt); 
+z_velocity = gradient(z_lowpass,dt); 
+
+%find the acceleration for each coordinate
+x_acceleration = gradient(x_velocity,dt); 
+y_acceleration = gradient(y_velocity,dt); 
+z_acceleration = gradient(z_velocity,dt); 
+
+% display the info found
+fprintf('motion summery (x,y,z)\n'); 
+fprintf('--------------------------------------\n'); 
+fprintf('start position:       %.2f , %.2f , %.2f\n',x_lowpass(1), y_lowpass(1), z_lowpass(1)); 
+fprintf('max position:         %.2f , %.2f, %.2f\n',max(x_lowpass),max(y_lowpass),max(z_lowpass)); 
+fprintf('range of position:    %.2f , %.2f , %.2f\n',max(x_lowpass)-min(x_lowpass),max(y_lowpass)-min(y_lowpass),max(z_lowpass)-min(z_lowpass)); 
+fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(abs(y_velocity)),max(abs(z_velocity))); 
+
+
+figure();
+plot3(x_lowpass,y_lowpass,z_lowpass);
+grid on;
+xlabel('x');
+ylabel('y');
+zlabel('z');
+
+hold on;
+scatter3(x_lowpass(1), y_lowpass(1), z_lowpass(1), 80, 'g', 'filled');
+scatter3(x_lowpass(end), y_lowpass(end), z_lowpass(end), 80, 'r', 'filled');
+
+legend('Flight Path', 'Start', 'End');
+hold off; 
