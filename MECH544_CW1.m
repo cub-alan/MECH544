@@ -29,7 +29,7 @@
 
 
 
-Take2 = 'Group 1 Take 3 Drone.csv'; % open the file for take 2
+Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
 
 
 
@@ -37,12 +37,11 @@ Take2 = 'Group 1 Take 3 Drone.csv'; % open the file for take 2
 remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
 data_table = readtable(Take2,remove_header_2); 
 
-%avarage the coordinates for the 6 points of the rigid body to remove noise
+% create a data table fo the stationary platform values
+marker_data = data_table{:,3:44};
 
-marker_data = data_table{:,3:47};
-
-% Reshape into frames x coordinates x markers
-marker_data = reshape(marker_data, [], 3, 15);
+% Reshape table so that all x,y,z values are linked together in a 3D matrix
+marker_data = reshape(marker_data, [], 3, 14);
 
 % Calculate average position of each stationary marker
 marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
@@ -105,15 +104,15 @@ fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(ab
 
 
 figure();
-plot3(x_lowpass,y_lowpass,z_lowpass);
+plot3(x_lowpass,z_lowpass,y_lowpass);
 grid on;
 xlabel('x');
 ylabel('y');
 zlabel('z');
 
 hold on;
-scatter3(x_lowpass(1), y_lowpass(1), z_lowpass(1), 80, 'g', 'filled');
-scatter3(x_lowpass(end), y_lowpass(end), z_lowpass(end), 80, 'r', 'filled');
+scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
+scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
 
 legend('Flight Path', 'Start', 'End');
 hold off; 
