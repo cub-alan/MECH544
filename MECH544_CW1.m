@@ -7,6 +7,10 @@
 
 %% Set Up
 
+clc; % clear command window
+clear; % clear work space
+close all; % closes all existing figures
+
 Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
 
 %remove the 7 headerlines from the table and create a table without them
