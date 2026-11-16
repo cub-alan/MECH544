@@ -17,10 +17,6 @@
 %tracking data (e.g., marker occlusions, jitter). Design and compare digital filtering techniques
 %to clean position signals.
 
-% Task 3: Data Visualization & Exploratory Data Analysis
-
-%Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
-%standard deviation) for flight datasets.
 
 % Task 4: Kinematic Modeling
 
@@ -103,12 +99,39 @@ fprintf('range of position:    %.2f , %.2f , %.2f\n',max(x_lowpass)-min(x_lowpas
 fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(abs(y_velocity)),max(abs(z_velocity))); 
 
 
+%% Task 3: Data Visualization & Exploratory Data Analysis
+
+%Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
+%standard deviation) for flight datasets.
+
+% multi-axis time series plots
+figure();
+subplot(3,1,1);
+    plot(time,x_lowpass);
+    ylabel('x position');
+    xlabel('time');
+    title('x compaired with time');
+    grid on;
+subplot(3,1,2);
+    plot(time,z_lowpass);
+    ylabel('z position');
+    xlabel('time');
+    title('z compaired with time');
+    grid on;
+subplot(3,1,3);
+    plot(time,y_lowpass);
+    ylabel('y position');
+    xlabel('time');
+    title('y compaired with time');
+    grid on;
+
+% spatial 3D trajectory reconstruction
 figure();
 plot3(x_lowpass,z_lowpass,y_lowpass);
 grid on;
 xlabel('x');
-ylabel('y');
-zlabel('z');
+ylabel('z');
+zlabel('y');
 
 hold on;
 scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
