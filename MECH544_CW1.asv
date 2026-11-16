@@ -1,32 +1,29 @@
-% Group members name | student number 
+%% Group members name | student number 
 %--------------------------------------
-% Jacob Holwill      | 10859926
-% Thomas McHenry     | 10863323
-% William Shickle    | 10868386
-% Calder Bennetts    | 10779989
+% Jacob Holwill       | 10859926
+% Thomas McHenry      | 10863323
+% William Shickle     | 10868386
+% Calder Bennetts     | 10779989
+
+%% Set Up
+
+Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
+
+%remove the 7 headerlines from the table and create a table without them
+remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
+data_table = readtable(Take2,remove_header_2); 
+
+%set the known variables from the table
+frames = data_table{:,1}; 
+time = data_table{:,2}; 
+Sample_freq = 120;
+
 
 %% Task 1: Data Acquisition and Parsing
 
 % Capture rigid-body 6-DOF pose data (position/orientation)
 %from Motive via OptiTrack for the Robolink CoDrone EDU taking off from a specified location
 %(specified by academic) and landing on the top of the Motion Platform
-
-%% Task 2: Signal Conditioning & Noise Filtering
-
-% Identify and quantify noise/dropouts in raw optical
-%tracking data (e.g., marker occlusions, jitter). Design and compare digital filtering techniques
-%to clean position signals.
-
-
-
-
-Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
-
-
-
-%remove the 7 headerlines from the table and create a table without them
-remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
-data_table = readtable(Take2,remove_header_2); 
 
 % create a data table fo the stationary platform values
 marker_data = data_table{:,3:44};
@@ -41,13 +38,30 @@ marker_x = marker_mean(1,:);
 marker_y = marker_mean(2,:);
 marker_z = marker_mean(3,:);
 
-%set the known variables from the table
-frames = data_table{:,1}; 
-time = data_table{:,2}; 
+
 x_raw = data_table {:,48}; 
 y_raw = data_table {:,49}; 
 z_raw = data_table {:,50}; 
-Sample_freq = 120;
+
+% get the time derivative
+dt = 1/Sample_freq; 
+
+%find the velocity for each coordinate
+x_velocity = gradient(x_lowpass,dt); 
+y_velocity = gradient(y_lowpass,dt); 
+z_velocity = gradient(z_lowpass,dt); 
+
+%find the acceleration for each coordinate
+x_acceleration = gradient(x_velocity,dt); 
+y_acceleration = gradient(y_velocity,dt); 
+z_acceleration = gradient(z_velocity,dt); 
+
+
+%% Task 2: Signal Conditioning & Noise Filtering
+
+% Identify and quantify noise/dropouts in raw optical
+%tracking data (e.g., marker occlusions, jitter). Design and compare digital filtering techniques
+%to clean position signals.
 
 % create adjustable cut off frequencies
 Freq_low = 6;
@@ -72,18 +86,11 @@ x_highpass = filtfilt (b_high,a_high,x_clean);
 y_highpass = filtfilt (b_high,a_high,y_clean); 
 z_highpass = filtfilt (b_high,a_high,z_clean); 
 
-% get the time derivative
-dt = 1/Sample_freq; 
 
-%find the velocity for each coordinate
-x_velocity = gradient(x_lowpass,dt); 
-y_velocity = gradient(y_lowpass,dt); 
-z_velocity = gradient(z_lowpass,dt); 
+%% Task 3: Data Visualization & Exploratory Data Analysis
 
-%find the acceleration for each coordinate
-x_acceleration = gradient(x_velocity,dt); 
-y_acceleration = gradient(y_velocity,dt); 
-z_acceleration = gradient(z_velocity,dt); 
+%Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
+%standard deviation) for flight datasets.
 
 % display the info found
 fprintf('motion summery (x,y,z)\n'); 
@@ -92,12 +99,6 @@ fprintf('start position:       %.2f , %.2f , %.2f\n',x_lowpass(1), y_lowpass(1),
 fprintf('max position:         %.2f , %.2f, %.2f\n',max(x_lowpass),max(y_lowpass),max(z_lowpass)); 
 fprintf('range of position:    %.2f , %.2f , %.2f\n',max(x_lowpass)-min(x_lowpass),max(y_lowpass)-min(y_lowpass),max(z_lowpass)-min(z_lowpass)); 
 fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(abs(y_velocity)),max(abs(z_velocity))); 
-
-
-%% Task 3: Data Visualization & Exploratory Data Analysis
-
-%Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
-%standard deviation) for flight datasets.
 
 % multi-axis time series plots
 figure();
