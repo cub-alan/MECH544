@@ -1,37 +1,33 @@
-% Group members name | student number 
+%% Group members name | student number 
 %--------------------------------------
-% Jacob Holwill      | 10859926
-% Thomas McHenry     | 10863323
-% William Shickle    | 10868386
-% Calder Bennetts    | 10779989
+% Jacob Holwill       | 10859926
+% Thomas McHenry      | 10863323
+% William Shickle     | 10868386
+% Calder Bennetts     | 10779989
 
-% Task 1: Data Acquisition and Parsing
+%% Set Up
+
+Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
+
+%remove the 7 headerlines from the table and create a table without them
+remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
+data_table = readtable(Take2,remove_header_2); 
+
+
+%% Task 1: Data Acquisition and Parsing
 
 % Capture rigid-body 6-DOF pose data (position/orientation)
 %from Motive via OptiTrack for the Robolink CoDrone EDU taking off from a specified location
 %(specified by academic) and landing on the top of the Motion Platform
 
-% Task 2: Signal Conditioning & Noise Filtering
+%% Task 2: Signal Conditioning & Noise Filtering
 
 % Identify and quantify noise/dropouts in raw optical
 %tracking data (e.g., marker occlusions, jitter). Design and compare digital filtering techniques
 %to clean position signals.
 
 
-% Task 4: Kinematic Modeling
 
-%Construct a kinematic model of the drone’s descent profile toward the
-%static platform. 
-
-
-
-Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
-
-
-
-%remove the 7 headerlines from the table and create a table without them
-remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
-data_table = readtable(Take2,remove_header_2); 
 
 % create a data table fo the stationary platform values
 marker_data = data_table{:,3:44};
@@ -139,3 +135,10 @@ scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
 
 legend('Flight Path', 'Start', 'End');
 hold off; 
+
+
+
+%% Task 4: Kinematic Modeling
+
+%Construct a kinematic model of the drone’s descent profile toward the
+%static platform. 
