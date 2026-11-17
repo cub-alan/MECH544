@@ -47,18 +47,6 @@ x_raw = data_table {:,48};
 y_raw = data_table {:,49}; 
 z_raw = data_table {:,50}; 
 
-% get the time derivative
-dt = 1/Sample_freq; 
-
-%find the velocity for each coordinate
-x_velocity = gradient(x_lowpass,dt); 
-y_velocity = gradient(y_lowpass,dt); 
-z_velocity = gradient(z_lowpass,dt); 
-
-%find the acceleration for each coordinate
-x_acceleration = gradient(x_velocity,dt); 
-y_acceleration = gradient(y_velocity,dt); 
-z_acceleration = gradient(z_velocity,dt); 
 
 
 %% Task 2: Signal Conditioning & Noise Filtering
@@ -69,12 +57,15 @@ z_acceleration = gradient(z_velocity,dt);
 
 % create adjustable cut off frequencies
 Freq_low = 6;
-Freq_high = 1;
+Freq_high = 0.5;
 
 % create cleaned versions of the raw data 
 x_clean = fillmissing(x_raw,'linear');
 y_clean = fillmissing(y_raw,'linear');
 z_clean = fillmissing(z_raw,'linear');
+
+% find the number of missing x y and z values
+n_missing = [sum(isnan(x_raw)), sum(isnan(y_raw)), sum(isnan(z_raw))];
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
@@ -91,10 +82,26 @@ y_highpass = filtfilt (b_high,a_high,y_clean);
 z_highpass = filtfilt (b_high,a_high,z_clean); 
 
 
+
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
 %Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
 %standard deviation) for flight datasets.
+
+
+% get the time derivative
+dt = 1/Sample_freq; 
+
+%find the velocity for each coordinate
+x_velocity = gradient(x_lowpass,dt); 
+y_velocity = gradient(y_lowpass,dt); 
+z_velocity = gradient(z_lowpass,dt); 
+
+%find the acceleration for each coordinate
+x_acceleration = gradient(x_velocity,dt); 
+y_acceleration = gradient(y_velocity,dt); 
+z_acceleration = gradient(z_velocity,dt); 
+
 
 % display the info found
 fprintf('motion summery (x,y,z)\n'); 
