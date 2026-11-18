@@ -68,22 +68,25 @@ z_raw = data_table {:,50};
 % find any missing frame by finding missing x, y or z values
 Missing_Frame = isnan(x_raw) | isnan(y_raw) | isnan(z_raw);
 
-Missing_edge = diff([0; Missing_Frame(:); 0]);
-Missing_start = find(Missing_edge == 1);
-Missing_end   = find(Missing_edge == -1) - 1;
-Missing_len   = Missing_end - Missing_start + 1;
+% Pad with zeros and take differences to detect transitions into/out of missing runs
+Missing_edge = diff([0; Missing_Frame(:); 0]); 
+% Indices where a missing run starts (transition 0 -> 1)
+Missing_start = find(Missing_edge == 1); 
+% Indices where a missing run ends (transition 1 -> 0)
+Missing_end   = find(Missing_edge == -1) - 1; 
+% Length (number of frames) of each missing run
+Missing_len   = Missing_end - Missing_start + 1; 
 
+% display the found data on the command window
 fprintf('dropouts in the data\n');
 fprintf('--------------------------------------\n');
 fprintf('missing frames: %d of %d (%.2f %%)\n', sum(Missing_Frame), numel(x_raw), 100*sum(Missing_Frame)/numel(x_raw));
 fprintf('number of gaps: %d\n', numel(Missing_len));
-if ~isempty(Missing_len)
+
+if ~isempty(Missing_len) % if there are any missing data print the longest run of missing data in milliseconds
     fprintf('longest gap:      %d frames (%.1f ms)\n', max(Missing_len), 1000*max(Missing_len)/Sample_freq);
 end
 fprintf('\n');
-
-
-
 
 
 % create adjustable cut off frequencies
