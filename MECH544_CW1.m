@@ -13,6 +13,10 @@ close all; % closes all existing figures
 
 Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
 
+% create a title for the command window
+fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
+fprintf("----------------------------------------------------------------------\n\n")
+
 %remove the 7 headerlines from the table and create a table without them
 remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
 data_table = readtable(Take2,remove_header_2); 
@@ -22,6 +26,12 @@ frames = data_table{:,1};
 time = data_table{:,2}; 
 Sample_freq = 120;
 
+
+% get the time derivative
+dt = 1/Sample_freq;
+
+% ensure the frame rate is correct
+fprintf('frame rate: %.2f Hz | Sample frequency = %d Hz\n\n', 1/mean(diff(time),'omitnan'), Sample_freq);
 
 %% Task 1: Data Acquisition and Parsing
 
@@ -55,6 +65,27 @@ z_raw = data_table {:,50};
 %tracking data (e.g., marker occlusions, jitter). Design and compare digital filtering techniques
 %to clean position signals.
 
+% find any missing frame by finding missing x, y or z values
+Missing_Frame = isnan(x_raw) | isnan(y_raw) | isnan(z_raw);
+
+Missing_edge = diff([0; Missing_Frame(:); 0]);
+Missing_start = find(Missing_edge == 1);
+Missing_end   = find(Missing_edge == -1) - 1;
+Missing_len   = Missing_end - Missing_start + 1;
+
+fprintf('dropouts in the data\n');
+fprintf('--------------------------------------\n');
+fprintf('missing frames: %d of %d (%.2f %%)\n', sum(Missing_Frame), numel(x_raw), 100*sum(Missing_Frame)/numel(x_raw));
+fprintf('number of gaps: %d\n', numel(Missing_len));
+if ~isempty(Missing_len)
+    fprintf('longest gap:      %d frames (%.1f ms)\n', max(Missing_len), 1000*max(Missing_len)/Sample_freq);
+end
+fprintf('\n');
+
+
+
+
+
 % create adjustable cut off frequencies
 Freq_low = 6;
 Freq_high = 0.5;
@@ -63,9 +94,6 @@ Freq_high = 0.5;
 x_clean = fillmissing(x_raw,'linear');
 y_clean = fillmissing(y_raw,'linear');
 z_clean = fillmissing(z_raw,'linear');
-
-% find the number of missing x y and z values
-n_missing = [sum(isnan(x_raw)), sum(isnan(y_raw)), sum(isnan(z_raw))];
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
@@ -86,11 +114,7 @@ z_highpass = filtfilt (b_high,a_high,z_clean);
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
 %Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
-%standard deviation) for flight datasets.
-
-
-% get the time derivative
-dt = 1/Sample_freq; 
+%standard deviation) for flight datasets. 
 
 %find the velocity for each coordinate
 x_velocity = gradient(x_lowpass,dt); 
