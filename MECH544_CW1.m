@@ -11,7 +11,7 @@ clc; % clear command window
 clear; % clear work space
 close all; % closes all existing figures
 
-Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
+Take2 = 'Group 1 Take 1 Drone.csv'; % open the file for take 2
 
 % create a title for the command window
 fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
@@ -26,12 +26,11 @@ frames = data_table{:,1};
 time = data_table{:,2}; 
 Sample_freq = 120;
 
-
 % get the time derivative
 dt = 1/Sample_freq;
 
 % ensure the frame rate is correct
-fprintf('frame rate: %.2f Hz | Sample frequency = %d Hz\n\n', 1/mean(diff(time),'omitnan'), Sample_freq);
+fprintf('frame rate: %.2f Hz | Sample frequency: %d Hz\n\n', 1/mean(diff(time),'omitnan'), Sample_freq);
 
 %% Task 1: Data Acquisition and Parsing
 
@@ -52,12 +51,9 @@ marker_x = marker_mean(1,:);
 marker_y = marker_mean(2,:);
 marker_z = marker_mean(3,:);
 
-
 x_raw = data_table {:,48}; 
 y_raw = data_table {:,49}; 
 z_raw = data_table {:,50}; 
-
-
 
 %% Task 2: Signal Conditioning & Noise Filtering
 
@@ -88,7 +84,6 @@ if ~isempty(Missing_len) % if there are any missing data print the longest run o
 end
 fprintf('\n');
 
-
 % create adjustable cut off frequencies
 Freq_low = 6;
 Freq_high = 0.5;
@@ -112,8 +107,6 @@ x_highpass = filtfilt (b_high,a_high,x_clean);
 y_highpass = filtfilt (b_high,a_high,y_clean); 
 z_highpass = filtfilt (b_high,a_high,z_clean); 
 
-
-
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
 %Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
@@ -129,8 +122,7 @@ x_acceleration = gradient(x_velocity,dt);
 y_acceleration = gradient(y_velocity,dt); 
 z_acceleration = gradient(z_velocity,dt); 
 
-
-% display the info found
+% display the motion info
 fprintf('motion summery (x,y,z)\n'); 
 fprintf('--------------------------------------\n'); 
 fprintf('start position:       %.2f , %.2f , %.2f\n',x_lowpass(1), y_lowpass(1), z_lowpass(1)); 
@@ -141,23 +133,35 @@ fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(ab
 % multi-axis time series plots
 figure();
 subplot(3,1,1);
+    plot(time,x_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
+    hold on;
     plot(time,x_lowpass);
     ylabel('x position');
     xlabel('time');
     title('x compaired with time');
+    legend('raw x','low-pass x');
     grid on;
+    hold off;
 subplot(3,1,2);
+    plot(time,z_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
+    hold on;
     plot(time,z_lowpass);
     ylabel('z position');
     xlabel('time');
     title('z compaired with time');
-    grid on;
+    legend('raw z','low-pass z');
+    grid on; 
+    hold off;
 subplot(3,1,3);
+    plot(time,y_clean,'Color',[0.7 0.7 0.7],'LineWidth',3); 
+    hold on;
     plot(time,y_lowpass);
     ylabel('y position');
     xlabel('time');
     title('y compaired with time');
+    legend('raw y','low-pass y');
     grid on;
+    hold off;
 
 % spatial 3D trajectory reconstruction
 figure();
@@ -171,9 +175,11 @@ hold on;
 scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
 scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
 
-legend('Flight Path', 'Start', 'End');
-hold off; 
+scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
 
+legend('Flight Path', 'Start', 'End','Platform');
+axis equal;
+hold off;
 
 
 %% Task 4: Kinematic Modeling
