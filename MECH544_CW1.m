@@ -11,7 +11,11 @@ clc; % clear command window
 clear; % clear work space
 close all; % closes all existing figures
 
-Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
+Take2 = 'Group 1 Take 1 Drone.csv'; % open the file for take 2
+
+% create a title for the command window
+fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
+fprintf("----------------------------------------------------------------------\n\n")
 
 %remove the 7 headerlines from the table and create a table without them
 remove_header_2 = detectImportOptions(Take2,"NumHeaderLines",7);
@@ -24,10 +28,6 @@ Sample_freq = 120;
 
 % get the time derivative
 dt = 1/Sample_freq;
-
-% create a title for the command window
-fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
-fprintf("----------------------------------------------------------------------\n\n")
 
 % ensure the frame rate is correct
 fprintf('frame rate: %.2f Hz | Sample frequency: %d Hz\n\n', 1/mean(diff(time),'omitnan'), Sample_freq);
@@ -43,8 +43,6 @@ marker_data = data_table{:,3:44};
 
 % Reshape table so that all x,y,z values are linked together in a 3D matrix
 marker_data = reshape(marker_data, [], 3, 14);
-
-marker_data(:,:,9) = []; % remove outlier marker 9
 
 % Calculate average position of each stationary marker
 marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
@@ -124,18 +122,13 @@ x_acceleration = gradient(x_velocity,dt);
 y_acceleration = gradient(y_velocity,dt); 
 z_acceleration = gradient(z_velocity,dt); 
 
-speed = sqrt(x_velocity.^2 + y_velocity.^2 + z_velocity.^2);
-
 % display the motion info
 fprintf('motion summery (x,y,z)\n'); 
 fprintf('--------------------------------------\n'); 
 fprintf('start position:       %.2f , %.2f , %.2f\n',x_lowpass(1), y_lowpass(1), z_lowpass(1)); 
-fprintf('end position:         %.2f , %.2f , %.2f\n',x_lowpass(end), y_lowpass(end), z_lowpass(end));
 fprintf('max position:         %.2f , %.2f, %.2f\n',max(x_lowpass),max(y_lowpass),max(z_lowpass)); 
 fprintf('range of position:    %.2f , %.2f , %.2f\n',max(x_lowpass)-min(x_lowpass),max(y_lowpass)-min(y_lowpass),max(z_lowpass)-min(z_lowpass)); 
 fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(abs(y_velocity)),max(abs(z_velocity))); 
-fprintf('Max Speed:            %.2f\n',max(speed));
-fprintf('flight duration:      %.2f\n', time(end)-time(1));
 
 % multi-axis time series plots
 figure();
