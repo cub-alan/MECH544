@@ -172,17 +172,17 @@ subplot(3,1,3);
 
 % spatial 3D trajectory reconstruction
 figure();
-plot3(x_lowpass,z_lowpass,y_lowpass);
+plot3(x_lowpass,y_lowpass,z_lowpass);
 grid on;
 xlabel('x');
-ylabel('z');
-zlabel('y');
+ylabel('y');
+zlabel('z');
 
 hold on;
-scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
-scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
+scatter3(x_lowpass(1), y_lowpass(1), z_lowpass(1), 80, 'g', 'filled');
+scatter3(x_lowpass(end), y_lowpass(end), z_lowpass(end), 80, 'r', 'filled');
 
-scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+scatter3(marker_x, marker_y, marker_z, 45, 'k', 'filled');
 
 legend('Flight Path', 'Start', 'End','Platform');
 axis equal;
