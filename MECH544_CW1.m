@@ -107,79 +107,192 @@ x_highpass = filtfilt (b_high,a_high,x_clean);
 y_highpass = filtfilt (b_high,a_high,y_clean); 
 z_highpass = filtfilt (b_high,a_high,z_clean); 
 
+
 %% Task 3: Data Visualization & Exploratory Data Analysis
+%
+% Generate clear multi-axis time-series plots, spatial 3D trajectory
+% reconstructions, and error distribution metrics (RMSE, standard
+% deviation) for flight datasets.
 
-%Generate clear multi-axis timeseries plots, spatial 3D trajectory reconstructions, and error distribution metrics (RMSE,
-%standard deviation) for flight datasets. 
+%% 1. Calculate Velocity
 
-%find the velocity for each coordinate
-x_velocity = gradient(x_lowpass,dt); 
-y_velocity = gradient(y_lowpass,dt); 
-z_velocity = gradient(z_lowpass,dt); 
+% Find the velocity for each coordinate
+x_velocity = gradient(x_lowpass, dt);
+y_velocity = gradient(y_lowpass, dt);
+z_velocity = gradient(z_lowpass, dt);
 
-%find the acceleration for each coordinate
-x_acceleration = gradient(x_velocity,dt); 
-y_acceleration = gradient(y_velocity,dt); 
-z_acceleration = gradient(z_velocity,dt); 
 
-% display the motion info
-fprintf('motion summery (x,y,z)\n'); 
-fprintf('--------------------------------------\n'); 
-fprintf('start position:       %.2f , %.2f , %.2f\n',x_lowpass(1), y_lowpass(1), z_lowpass(1)); 
-fprintf('max position:         %.2f , %.2f, %.2f\n',max(x_lowpass),max(y_lowpass),max(z_lowpass)); 
-fprintf('range of position:    %.2f , %.2f , %.2f\n',max(x_lowpass)-min(x_lowpass),max(y_lowpass)-min(y_lowpass),max(z_lowpass)-min(z_lowpass)); 
-fprintf('directional velocity: %.2f , %.2f , %.2f\n',max(abs(x_velocity)),max(abs(y_velocity)),max(abs(z_velocity))); 
+%% 2. Calculate Acceleration
 
-% multi-axis time series plots
+% Find the acceleration for each coordinate
+x_acceleration = gradient(x_velocity, dt);
+y_acceleration = gradient(y_velocity, dt);
+z_acceleration = gradient(z_velocity, dt);
+
+
+%% 3. Display Motion Summary
+
+fprintf('\nMOTION SUMMARY (X, Y, Z)\n');
+fprintf('--------------------------------------\n');
+
+fprintf('Start position:       %.2f, %.2f, %.2f\n', ...
+    x_lowpass(1), y_lowpass(1), z_lowpass(1));
+
+fprintf('Maximum position:     %.2f, %.2f, %.2f\n', ...
+    max(x_lowpass), max(y_lowpass), max(z_lowpass));
+
+fprintf('Range of position:    %.2f, %.2f, %.2f\n', ...
+    max(x_lowpass)-min(x_lowpass), ...
+    max(y_lowpass)-min(y_lowpass), ...
+    max(z_lowpass)-min(z_lowpass));
+
+fprintf('Max velocity:         %.2f, %.2f, %.2f\n', ...
+    max(abs(x_velocity)), ...
+    max(abs(y_velocity)), ...
+    max(abs(z_velocity)));
+
+fprintf('Max acceleration:     %.2f, %.2f, %.2f\n', ...
+    max(abs(x_acceleration)), ...
+    max(abs(y_acceleration)), ...
+    max(abs(z_acceleration)));
+
+
+
+%% 5. Velocity Time-Series Plots
+
 figure();
+
 subplot(3,1,1);
-    plot(time,x_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
-    hold on;
-    plot(time,x_lowpass);
-    ylabel('x position');
-    xlabel('time');
-    title('x compaired with time');
-    legend('raw x','low-pass x');
-    grid on;
-    hold off;
-subplot(3,1,2);
-    plot(time,z_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
-    hold on;
-    plot(time,z_lowpass);
-    ylabel('z position');
-    xlabel('time');
-    title('z compaired with time');
-    legend('raw z','low-pass z');
-    grid on; 
-    hold off;
-subplot(3,1,3);
-    plot(time,y_clean,'Color',[0.7 0.7 0.7],'LineWidth',3); 
-    hold on;
-    plot(time,y_lowpass);
-    ylabel('y position');
-    xlabel('time');
-    title('y compaired with time');
-    legend('raw y','low-pass y');
-    grid on;
-    hold off;
-
-% spatial 3D trajectory reconstruction
-figure();
-plot3(x_lowpass,z_lowpass,y_lowpass);
+plot(time, x_velocity, 'LineWidth', 1.2);
+title('X Velocity vs Time');
+ylabel('X Velocity');
 grid on;
-xlabel('x');
-ylabel('z');
-zlabel('y');
 
-hold on;
-scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
-scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
+subplot(3,1,2);
+plot(time, y_velocity, 'LineWidth', 1.2);
+title('Y Velocity vs Time');
+ylabel('Y Velocity');
+grid on;
 
-scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+subplot(3,1,3);
+plot(time, z_velocity, 'LineWidth', 1.2);
+title('Z Velocity vs Time');
+xlabel('Time (s)');
+ylabel('Z Velocity');
+grid on;
 
-legend('Flight Path', 'Start', 'End','Platform');
-axis equal;
-hold off;
+
+%% 6. Acceleration Time-Series Plots
+
+figure();
+
+subplot(3,1,1);
+plot(time, x_acceleration, 'LineWidth', 1.2);
+title('X Acceleration vs Time');
+ylabel('X Acceleration');
+grid on;
+
+subplot(3,1,2);
+plot(time, y_acceleration, 'LineWidth', 1.2);
+title('Y Acceleration vs Time');
+ylabel('Y Acceleration');
+grid on;
+
+subplot(3,1,3);
+plot(time, z_acceleration, 'LineWidth', 1.2);
+title('Z Acceleration vs Time');
+xlabel('Time (s)');
+ylabel('Z Acceleration');
+grid on;
+
+
+%% 8. Calculate Position Errors
+
+% Compare original measurements with low-pass filtered measurements
+error_x = x_clean - x_lowpass;
+error_y = y_clean - y_lowpass;
+error_z = z_clean - z_lowpass;
+
+
+%% 9. Calculate RMSE
+
+% Calculate RMSE for each coordinate
+RMSE_x = sqrt(mean(error_x.^2));
+RMSE_y = sqrt(mean(error_y.^2));
+RMSE_z = sqrt(mean(error_z.^2));
+
+
+%% 10. Calculate Standard Deviation
+
+% Calculate standard deviation of position errors
+STD_x = std(error_x);
+STD_y = std(error_y);
+STD_z = std(error_z);
+
+
+%% 11. Calculate Combined 3D Error
+
+% Calculate total 3D position error at each sample
+error_3D = sqrt(error_x.^2 + error_y.^2 + error_z.^2);
+
+% Calculate overall 3D RMSE
+RMSE_3D = sqrt(mean(error_3D.^2));
+
+% Calculate standard deviation of 3D error
+STD_3D = std(error_3D);
+
+
+%% 12. Display Error Distribution Metrics
+
+fprintf('\nERROR DISTRIBUTION METRICS\n');
+fprintf('--------------------------------------\n');
+
+fprintf('X RMSE: %.4f | X STD: %.4f\n', RMSE_x, STD_x);
+fprintf('Y RMSE: %.4f | Y STD: %.4f\n', RMSE_y, STD_y);
+fprintf('Z RMSE: %.4f | Z STD: %.4f\n', RMSE_z, STD_z);
+
+fprintf('\n3D ERROR METRICS\n');
+fprintf('--------------------------------------\n');
+
+fprintf('3D RMSE: %.4f\n', RMSE_3D);
+fprintf('3D Standard Deviation: %.4f\n', STD_3D);
+
+
+%% 13. Error Distribution Histograms
+
+figure();
+
+subplot(3,1,1);
+histogram(error_x, 30);
+title('X Position Error Distribution');
+xlabel('X Error');
+ylabel('Frequency');
+grid on;
+
+subplot(3,1,2);
+histogram(error_y, 30);
+title('Y Position Error Distribution');
+xlabel('Y Error');
+ylabel('Frequency');
+grid on;
+
+subplot(3,1,3);
+histogram(error_z, 30);
+title('Z Position Error Distribution');
+xlabel('Z Error');
+ylabel('Frequency');
+grid on;
+
+
+%% 14. Combined 3D Error Distribution
+
+figure();
+
+histogram(error_3D, 30);
+title('Combined 3D Position Error Distribution');
+xlabel('3D Position Error');
+ylabel('Frequency');
+grid on;
 
 
 %% Task 4: Kinematic Modeling
