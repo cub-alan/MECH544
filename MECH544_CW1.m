@@ -89,9 +89,9 @@ Freq_low = 6;
 Freq_high = 0.5;
 
 % create cleaned versions of the raw data 
-x_clean = fillmissing(x_raw,'linear');
-y_clean = fillmissing(y_raw,'linear');
-z_clean = fillmissing(z_raw,'linear');
+x_clean = fillmissing(x_raw,'linear','EndValues','nearest');
+y_clean = fillmissing(y_raw,'linear','EndValues','nearest');
+z_clean = fillmissing(z_raw,'linear','EndValues','nearest');
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
