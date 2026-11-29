@@ -11,7 +11,7 @@ clc; % clear command window
 clear; % clear work space
 close all; % closes all existing figures
 
-Take2 = 'Group 1 Take 1 Drone.csv'; % open the file for take 2
+Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
 
 % create a title for the command window
 fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
@@ -38,11 +38,13 @@ fprintf('frame rate: %.2f Hz | Sample frequency: %d Hz\n\n', 1/mean(diff(time),'
 %from Motive via OptiTrack for the Robolink CoDrone EDU taking off from a specified location
 %(specified by academic) and landing on the top of the Motion Platform
 
-% create a data table fo the stationary platform values
+% create a data table for the stationary platform values
 marker_data = data_table{:,3:44};
 
 % Reshape table so that all x,y,z values are linked together in a 3D matrix
 marker_data = reshape(marker_data, [], 3, 14);
+
+marker_data(:,:,9) = []; % remove outlier marker 9
 
 % Calculate average position of each stationary marker
 marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
@@ -109,29 +111,18 @@ z_highpass = filtfilt (b_high,a_high,z_clean);
 
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
-%
-% Generate clear multi-axis time-series plots, spatial 3D trajectory
-% reconstructions, and error distribution metrics (RMSE, standard
-% deviation) for flight datasets.
-
-%% 1. Calculate Velocity
 
 % Find the velocity for each coordinate
 x_velocity = gradient(x_lowpass, dt);
 y_velocity = gradient(y_lowpass, dt);
 z_velocity = gradient(z_lowpass, dt);
 
-
-%% 2. Calculate Acceleration
-
 % Find the acceleration for each coordinate
 x_acceleration = gradient(x_velocity, dt);
 y_acceleration = gradient(y_velocity, dt);
 z_acceleration = gradient(z_velocity, dt);
 
-
-%% 3. Display Motion Summary
-
+% display the summery of each section motion
 fprintf('\nMOTION SUMMARY (X, Y, Z)\n');
 fprintf('--------------------------------------\n');
 
@@ -156,81 +147,106 @@ fprintf('Max acceleration:     %.2f, %.2f, %.2f\n', ...
     max(abs(y_acceleration)), ...
     max(abs(z_acceleration)));
 
-
-
-%% 5. Velocity Time-Series Plots
-
+% Coordinate against time
 figure();
-
 subplot(3,1,1);
-plot(time, x_velocity, 'LineWidth', 1.2);
-title('X Velocity vs Time');
-ylabel('X Velocity');
-grid on;
-
+    plot(time,x_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
+    hold on;
+    plot(time,x_lowpass);
+    ylabel('x position');
+    xlabel('time');
+    title('x compaired with time');
+    legend('raw x','low-pass x');
+    grid on;
+    hold off;
 subplot(3,1,2);
-plot(time, y_velocity, 'LineWidth', 1.2);
-title('Y Velocity vs Time');
-ylabel('Y Velocity');
-grid on;
-
+    plot(time,z_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
+    hold on;
+    plot(time,z_lowpass);
+    ylabel('z position');
+    xlabel('time');
+    title('z compaired with time');
+    legend('raw z','low-pass z');
+    grid on; 
+    hold off;
 subplot(3,1,3);
-plot(time, z_velocity, 'LineWidth', 1.2);
-title('Z Velocity vs Time');
-xlabel('Time (s)');
-ylabel('Z Velocity');
-grid on;
+    plot(time,y_clean,'Color',[0.7 0.7 0.7],'LineWidth',3); 
+    hold on;
+    plot(time,y_lowpass);
+    ylabel('y position');
+    xlabel('time');
+    title('y compaired with time');
+    legend('raw y','low-pass y');
+    grid on;
+    hold off;
 
+% spatial 3D trajectory reconstruction
+figure;
+plot3(x_lowpass,z_lowpass,y_lowpass);
+    grid on;
+    xlabel('x');
+    ylabel('z');
+    zlabel('y');
+    hold on;
+    scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
+    scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
+    scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+    legend('Flight Path', 'Start', 'End','Platform');
+    axis equal;
+    hold off;
 
-%% 6. Acceleration Time-Series Plots
-
+% Velocity Time Plots
 figure();
-
 subplot(3,1,1);
-plot(time, x_acceleration, 'LineWidth', 1.2);
-title('X Acceleration vs Time');
-ylabel('X Acceleration');
-grid on;
-
+    plot(time, x_velocity, 'LineWidth', 1.2);
+    title('X Velocity vs Time');
+    ylabel('X Velocity');
+    grid on;
 subplot(3,1,2);
-plot(time, y_acceleration, 'LineWidth', 1.2);
-title('Y Acceleration vs Time');
-ylabel('Y Acceleration');
-grid on;
-
+    plot(time, y_velocity, 'LineWidth', 1.2);
+    title('Y Velocity vs Time');
+    ylabel('Y Velocity');
+    grid on;
 subplot(3,1,3);
-plot(time, z_acceleration, 'LineWidth', 1.2);
-title('Z Acceleration vs Time');
-xlabel('Time (s)');
-ylabel('Z Acceleration');
-grid on;
+    plot(time, z_velocity, 'LineWidth', 1.2);
+    title('Z Velocity vs Time');
+    xlabel('Time (s)');
+    ylabel('Z Velocity');
+    grid on;
 
+%Acceleration Time Plots
+figure();
+subplot(3,1,1);
+    plot(time, x_acceleration, 'LineWidth', 1.2);
+    title('X Acceleration vs Time');
+    ylabel('X Acceleration');
+    grid on;
+subplot(3,1,2);
+    plot(time, y_acceleration, 'LineWidth', 1.2);
+    title('Y Acceleration vs Time');
+    ylabel('Y Acceleration');
+    grid on;
+subplot(3,1,3);
+    plot(time, z_acceleration, 'LineWidth', 1.2);
+    title('Z Acceleration vs Time');
+    xlabel('Time (s)');
+    ylabel('Z Acceleration');
+    grid on;
 
-%% 8. Calculate Position Errors
-
-% Compare original measurements with low-pass filtered measurements
+% Compare original to low-pass measurements to calculate the error
 error_x = x_clean - x_lowpass;
 error_y = y_clean - y_lowpass;
 error_z = z_clean - z_lowpass;
 
-
-%% 9. Calculate RMSE
-
-% Calculate RMSE for each coordinate
+% Calculate root mean square error for each coordinate
 RMSE_x = sqrt(mean(error_x.^2));
 RMSE_y = sqrt(mean(error_y.^2));
 RMSE_z = sqrt(mean(error_z.^2));
 
-
-%% 10. Calculate Standard Deviation
-
-% Calculate standard deviation of position errors
+% Calculate standard deviation of errors
 STD_x = std(error_x);
 STD_y = std(error_y);
 STD_z = std(error_z);
-
-
-%% 11. Calculate Combined 3D Error
 
 % Calculate total 3D position error at each sample
 error_3D = sqrt(error_x.^2 + error_y.^2 + error_z.^2);
@@ -241,9 +257,7 @@ RMSE_3D = sqrt(mean(error_3D.^2));
 % Calculate standard deviation of 3D error
 STD_3D = std(error_3D);
 
-
-%% 12. Display Error Distribution Metrics
-
+% Display Error Distribution Metrics
 fprintf('\nERROR DISTRIBUTION METRICS\n');
 fprintf('--------------------------------------\n');
 
@@ -257,42 +271,34 @@ fprintf('--------------------------------------\n');
 fprintf('3D RMSE: %.4f\n', RMSE_3D);
 fprintf('3D Standard Deviation: %.4f\n', STD_3D);
 
-
-%% 13. Error Distribution Histograms
-
+%Error Distribution Histograms
 figure();
-
 subplot(3,1,1);
-histogram(error_x, 30);
-title('X Position Error Distribution');
-xlabel('X Error');
-ylabel('Frequency');
-grid on;
-
+    histogram(error_x, 30);
+    title('X Position Error Distribution');
+    xlabel('X Error');
+    ylabel('Frequency');
+    grid on;
 subplot(3,1,2);
-histogram(error_y, 30);
-title('Y Position Error Distribution');
-xlabel('Y Error');
-ylabel('Frequency');
-grid on;
-
+    histogram(error_y, 30);
+    title('Y Position Error Distribution');
+    xlabel('Y Error');
+    ylabel('Frequency');
+    grid on;
 subplot(3,1,3);
-histogram(error_z, 30);
-title('Z Position Error Distribution');
-xlabel('Z Error');
-ylabel('Frequency');
-grid on;
+    histogram(error_z, 30);
+    title('Z Position Error Distribution');
+    xlabel('Z Error');
+    ylabel('Frequency');
+    grid on;
 
-
-%% 14. Combined 3D Error Distribution
-
+%Combined 3D Error Distribution
 figure();
-
-histogram(error_3D, 30);
-title('Combined 3D Position Error Distribution');
-xlabel('3D Position Error');
-ylabel('Frequency');
-grid on;
+    histogram(error_3D, 30);
+    title('Combined 3D Position Error Distribution');
+    xlabel('3D Position Error');
+    ylabel('Frequency');
+    grid on;
 
 
 %% Task 4: Kinematic Modeling
