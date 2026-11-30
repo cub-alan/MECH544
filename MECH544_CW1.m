@@ -46,6 +46,12 @@ marker_data = reshape(marker_data, [], 3, 14);
 
 ok = true(1, size(marker_data, 3));     % nMk = number of markers in marker_data (15)
 ok(9) = false;         % marker 9 is the stray one
+ok(3) = false;         % marker 9 is the stray one
+ok(4) = false;
+ok(5) = false;         % marker 9 is the stray one
+ok(6) = false;
+ok(14) = false;
+
 marker_data = marker_data(:,:,ok);
 
 % Calculate average position of each stationary marker
