@@ -38,6 +38,10 @@ fprintf('frame rate: %.2f Hz | Sample frequency: %d Hz\n\n', 1/mean(diff(time),'
 %from Motive via OptiTrack for the Robolink CoDrone EDU taking off from a specified location
 %(specified by academic) and landing on the top of the Motion Platform
 
+pos_unit  = 'mm';    % the CSV header says Length Units: Millimeters
+to_mm     = 1;       % multiply positions by this to get millimetres
+axis_name = {'x','y','z'};
+
 % create a data table for the stationary platform values
 marker_data = data_table{:,3:44};
 
@@ -136,14 +140,158 @@ fprintf('  x: %.3f | y: %.3f | z: %.3f\n', jitter);
 spike_mask = isoutlier(cord_clean - movmedian(cord_clean,5), 'median', 'ThresholdFactor', 6); % N x 3 logical
 fprintf('spikes (>6 scaled MAD from 5-pt median): x: %d | y: %d | z: %d\n\n', sum(spike_mask,1));
 
+% filter comparison
+freq_list = unique([3, Freq_low, 10]); % better worth with 3, freq low and 10 hz cutoff freqs
+num_butterworth = numel(freq_list);
+Cuttoff = find(freq_list == Freq_low); 
+
+smooth_perams= 2*round(0.05*Sample_freq) + 1; % with sample freq of 120 create 13 samples 
+
+sg_order = 3; % savitzky golay filter making it to the order of three(cubic)
+sg_frame = 2*round(0.10*Sample_freq) + 1; % calc the sg filter, at 120 hz it gives 25 frames
+
+median_mov = 7; % sets the moving median to 7 samples 
+
+Total_filt = num_butterworth + 3; % find the total num of filtering methods
+
+method_name = cell(1,Total_filt); % create an array of the length of the num of filtering methods
+
+data_filt = cell(1,Total_filt); % stores the data produced by each filt method
+
+for k = 1:num_butterworth
+    [b_k,a_k] = butter(2, freq_list(k)/(Sample_freq/2), 'low'); % run a second order lowpass butterworth 
+    data_filt{k} = filtfilt(b_k, a_k, cord_clean); % store the filter data
+    method_name{k} = sprintf('Butterworth LP %g Hz', freq_list(k)); % display each of the filtered data on teh command windin
+end
+
+data_filt{num_butterworth+1} = movmean(cord_clean, smooth_perams); % calculate the moving average 
+data_filt{num_butterworth+2} = sgolayfilt(cord_clean, sg_order, sg_frame); % create the sg filter
+data_filt{num_butterworth+3} = movmedian(cord_clean, median_mov); % create the moving median
+
+method_name{num_butterworth+1} = sprintf('Moving average (%d pt)', smooth_perams);
+method_name{num_butterworth+2} = sprintf('Savitzky-Golay (order %d, %d pt)', sg_order, sg_frame);
+method_name{num_butterworth+3} = sprintf('Moving median (%d pt)', median_mov);
+
+% function of the derivetive of time with (:,1) being x (:,2) y and (:,3) z
+% so d(cordinate) / dt
+ddt = @(P) [gradient(P(:,1),dt), gradient(P(:,2),dt), gradient(P(:,3),dt)]; 
+
+acc_label = sprintf('RMS acc (%s/s^2)', pos_unit);
+spd_label = sprintf('max speed (%s/s)', pos_unit);
+fprintf('filter comparison (residual = unfiltered - filtered)\n');
+fprintf('------------------------------------------------------------------------------------\n');
+fprintf('%-30s %10s %10s %18s %16s\n', 'method', 'RMSE (mm)', 'std (mm)', acc_label, spd_label);
+
+
+Velocity_origin = ddt(cord_clean);
+Acceleration_origin = ddt(Velocity_origin);
+
+fprintf('%-30s %10s %10s %18.2f %16.3f\n', 'Unfiltered (gaps interpolated)', '-', '-', sqrt(mean(Acceleration_origin(:).^2)), max(sqrt(sum(Velocity_origin.^2,2))));
+
+for k = 1:Total_filt
+    R = cord_clean - data_filt{k};
+    V = ddt(data_filt{k});  
+    A = ddt(V);
+    fprintf('%-34s %10.3f %10.3f %18.2f %16.3f\n', method_name{k}, sqrt(mean(R(:).^2))*to_mm, std(R(:))*to_mm, sqrt(mean(A(:).^2)), max(sqrt(sum(V.^2,2))));
+end
+
+% Select the Butterworth low-pass filter with a 6 Hz cutoff
+iSel = find(strcmp(method_name, sprintf('Butterworth LP %g Hz', Freq_low)), 1);
+
+% Store the selected filter data
+selected_data = data_filt{iSel};
+
+% Display the selected filter
+fprintf('\nselected filter: %s\n\n', method_name{iSel});
+
+% Create different colours for each filtering method
+cols = lines(Total_filt);
+
+% Find the region of fastest vertical motion (Y direction)
+[~, iFast] = max(abs(gradient(selected_data(:,2), dt)));
+
+% Select a 1.5 second window around the fastest vertical motion
+zi = time >= time(iFast)-0.75 & time <= time(iFast)+0.75;
+
+% Plot comparison of the raw and selected filtered data
+figure;
+subplot(2,1,1);
+    plot(time, cord_clean(:,2), 'Color',[0.7 0.7 0.7], 'LineWidth',3);
+    hold on;
+    plot(time, selected_data(:,2), 'b');
+    plot(time(Missing_Frame), cord_clean(Missing_Frame,2), 'r.', 'MarkerSize',12);
+    ylabel(sprintf('y position (%s)', pos_unit));
+    xlabel('time (s)');
+    title('vertical position: raw vs selected Butterworth low-pass');
+    legend('raw (gaps interpolated)', method_name{iSel}, 'interpolated samples', 'Location','best');
+    grid on;
+    hold off;
+subplot(2,1,2);
+    plot(time(zi), cord_clean(zi,2), 'Color',[0.7 0.7 0.7], 'LineWidth',3);
+    hold on;
+    for k = 1:Total_filt
+        plot(time(zi), data_filt{k}(zi,2), 'Color', cols(k,:));
+    end
+    ylabel(sprintf('y position (%s)', pos_unit));
+    xlabel('time (s)');
+    title('zoom on the fastest vertical motion: all filters');
+    legend([{'raw'}, method_name], 'Location','best');
+    grid on;
+    hold off;
+    
+% Power spectrum: frequency analysis
+figure;
+for k = 1:3
+    subplot(3,1,k);
+
+    % Calculate the power spectrum of the cleaned raw data
+    [Pxx_raw, f_hz] = pwelch(detrend(cord_clean(:,k)), [], [], [], Sample_freq);
+
+    % Calculate the power spectrum of the selected filtered data
+    Pxx_lp = pwelch(detrend(selected_data(:,k)), [], [], [], Sample_freq);
+
+    % Plot the raw signal power spectrum
+    semilogy(f_hz, Pxx_raw, 'Color',[0.6 0.6 0.6], 'LineWidth',2);
+    hold on;
+
+    % Plot the selected filtered signal power spectrum
+    semilogy(f_hz, Pxx_lp, 'b');
+
+    % Mark the high-pass and low-pass cutoff frequencies
+    xline(Freq_high, '--g');
+    xline(Freq_low, '--r');
+
+    xlim([0 Sample_freq/2]);
+
+    ylabel(sprintf('PSD (%s^2/Hz)', pos_unit));
+    title(sprintf('%s position spectrum', axis_name{k}));
+
+    if k == 1
+        legend('raw', method_name{iSel}, ...
+            sprintf('high-pass fc %g Hz', Freq_high), ...
+            sprintf('low-pass fc %g Hz', Freq_low), ...
+            'Location','northeast');
+    end
+
+    if k == 3
+        xlabel('frequency (Hz)');
+    end
+
+    grid on;
+    hold off;
+
+end
 
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
 % Find the velocity for each coordinate
-x_velocity = gradient(x_lowpass, dt);
-y_velocity = gradient(y_lowpass, dt);
-z_velocity = gradient(z_lowpass, dt);
+% Use the selected filter for Task 3
+selected_data = data_filt{iSel};
+
+x_velocity = gradient(selected_data(:,1), dt);
+y_velocity = gradient(selected_data(:,2), dt);
+z_velocity = gradient(selected_data(:,3), dt);
 
 % Find the acceleration for each coordinate
 x_acceleration = gradient(x_velocity, dt);
