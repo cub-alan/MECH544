@@ -44,9 +44,9 @@ marker_data = data_table{:,3:44};
 % Reshape table so that all x,y,z values are linked together in a 3D matrix
 marker_data = reshape(marker_data, [], 3, 14);
 
-nMk = size(marker_data, 3); 
-ok = true(1, nMk);     % nMk = number of markers in marker_data (15)
+ok = true(1, size(marker_data, 3));     % nMk = number of markers in marker_data (15)
 ok(9) = false;         % marker 9 is the stray one
+marker_data = marker_data(:,:,ok);
 
 % Calculate average position of each stationary marker
 marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
@@ -115,7 +115,7 @@ z_highpass = filtfilt (b_high,a_high,z_clean);
 
 
 % noise quantifying 
-axis_std = squeeze(std(marker_data(:,:,ok), 0, 1, 'omitnan'));
+axis_std = squeeze(std(marker_data, 0, 1, 'omitnan'));
 axis_RMS = sqrt(mean(axis_std.^2, 2, 'omitnan'));
 
 fprintf('noise quantification\n');
