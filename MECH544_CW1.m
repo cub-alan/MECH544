@@ -44,7 +44,9 @@ marker_data = data_table{:,3:44};
 % Reshape table so that all x,y,z values are linked together in a 3D matrix
 marker_data = reshape(marker_data, [], 3, 14);
 
-marker_data(:,:,9) = []; % remove outlier marker 9
+nMk = size(marker_data, 3); 
+ok = true(1, nMk);     % nMk = number of markers in marker_data (15)
+ok(9) = false;         % marker 9 is the stray one
 
 % Calculate average position of each stationary marker
 marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
@@ -94,6 +96,7 @@ Freq_high = 0.5;
 x_clean = fillmissing(x_raw,'linear','EndValues','nearest');
 y_clean = fillmissing(y_raw,'linear','EndValues','nearest');
 z_clean = fillmissing(z_raw,'linear','EndValues','nearest');
+cord_clean = [x_clean, y_clean, z_clean];
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
@@ -103,11 +106,30 @@ z_clean = fillmissing(z_raw,'linear','EndValues','nearest');
 x_lowpass = filtfilt(b_low,a_low,x_clean); 
 y_lowpass = filtfilt(b_low,a_low,y_clean); 
 z_lowpass = filtfilt(b_low,a_low,z_clean); 
+cord_lowpass = [x_lowpass, y_lowpass, z_lowpass];
 
 % create a highpass for coordinate values
 x_highpass = filtfilt (b_high,a_high,x_clean); 
 y_highpass = filtfilt (b_high,a_high,y_clean); 
 z_highpass = filtfilt (b_high,a_high,z_clean); 
+
+
+% noise quantifying 
+axis_std = squeeze(std(marker_data(:,:,ok), 0, 1, 'omitnan'));
+axis_RMS = sqrt(mean(axis_std.^2, 2, 'omitnan'));
+
+fprintf('noise quantification\n');
+fprintf('--------------------------------------\n');
+fprintf('RMS of %d markers\n', size(axis_std,2));
+fprintf('  x: %.3f | y: %.3f | z: %.3f\n', axis_RMS);
+
+jitter = std(cord_clean - cord_lowpass, 0, 1); % 1 x 3
+fprintf('flight jitter, std of residual about the %.1f Hz low-pass\n', Freq_low);
+fprintf('  x: %.3f | y: %.3f | z: %.3f\n', jitter);
+
+spike_mask = isoutlier(cord_clean - movmedian(cord_clean,5), 'median', 'ThresholdFactor', 6); % N x 3 logical
+fprintf('spikes (>6 scaled MAD from 5-pt median): x: %d | y: %d | z: %d\n\n', sum(spike_mask,1));
+
 
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
