@@ -159,6 +159,7 @@ subplot(3,1,1);
     legend('raw x','low-pass x');
     grid on;
     hold off;
+
 subplot(3,1,2);
     plot(time,z_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
     hold on;
@@ -169,6 +170,7 @@ subplot(3,1,2);
     legend('raw z','low-pass z');
     grid on; 
     hold off;
+
 subplot(3,1,3);
     plot(time,y_clean,'Color',[0.7 0.7 0.7],'LineWidth',3); 
     hold on;
@@ -202,11 +204,13 @@ subplot(3,1,1);
     title('X Velocity vs Time');
     ylabel('X Velocity');
     grid on;
+
 subplot(3,1,2);
     plot(time, y_velocity, 'LineWidth', 1.2);
     title('Y Velocity vs Time');
     ylabel('Y Velocity');
     grid on;
+
 subplot(3,1,3);
     plot(time, z_velocity, 'LineWidth', 1.2);
     title('Z Velocity vs Time');
@@ -221,11 +225,13 @@ subplot(3,1,1);
     title('X Acceleration vs Time');
     ylabel('X Acceleration');
     grid on;
+
 subplot(3,1,2);
     plot(time, y_acceleration, 'LineWidth', 1.2);
     title('Y Acceleration vs Time');
     ylabel('Y Acceleration');
     grid on;
+
 subplot(3,1,3);
     plot(time, z_acceleration, 'LineWidth', 1.2);
     title('Z Acceleration vs Time');
@@ -238,7 +244,7 @@ error_x = x_clean - x_lowpass;
 error_y = y_clean - y_lowpass;
 error_z = z_clean - z_lowpass;
 
-% Calculate root mean square error for each coordinate
+% Calculate rmse for each coordinate
 RMSE_x = sqrt(mean(error_x.^2));
 RMSE_y = sqrt(mean(error_y.^2));
 RMSE_z = sqrt(mean(error_z.^2));
@@ -279,12 +285,14 @@ subplot(3,1,1);
     xlabel('X Error');
     ylabel('Frequency');
     grid on;
+
 subplot(3,1,2);
     histogram(error_y, 30);
     title('Y Position Error Distribution');
     xlabel('Y Error');
     ylabel('Frequency');
     grid on;
+    
 subplot(3,1,3);
     histogram(error_z, 30);
     title('Z Position Error Distribution');
