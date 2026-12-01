@@ -11,7 +11,7 @@ clc; % clear command window
 clear; % clear work space
 close all; % closes all existing figures
 
-Take2 = 'Group 1 Take 3 Drone.csv'; % open the file for take 2
+Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
 
 % create a title for the command window
 fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
@@ -49,6 +49,8 @@ marker_data = data_table{:,3:44};
 marker_data = reshape(marker_data, [], 3, 14);
 
 ok = true(1, size(marker_data, 3));     % nMk = number of markers in marker_data (15)
+
+% Removing stray marker and markers for an unused platform in the room.
 ok(9) = false;         % marker 9 is the stray one
 ok(3) = false;         % marker 9 is the stray one
 ok(4) = false;
@@ -68,6 +70,12 @@ marker_z = marker_mean(3,:);
 x_raw = data_table {:,48}; 
 y_raw = data_table {:,49}; 
 z_raw = data_table {:,50}; 
+
+% Finding the center of the landing platform
+
+PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];
+
+% Will do the Pitch and Yaw after lunch
 
 %% Task 2: Signal Conditioning & Noise Filtering
 
@@ -273,6 +281,29 @@ for k = 1:3
     hold off;
 end
 
+% Finding the landing point from the filtered trajectory
+landingPoint = [x_lowpass(end), y_lowpass(end), z_lowpass(end)];
+
+% Finding the distance from the platform centroid
+landingErrorVec = landingPoint - PlatformCentroid;
+
+% Total landing distance in 3D
+landingError = norm(landingErrorVec);
+
+% Displaying the landing results
+fprintf('\nLANDING RESULTS\n');
+fprintf('-------------------------\n');
+fprintf('Landing Point: x = %.2f, y =  %.2f, Z =  %.2f\n', landingPoint(1), landingPoint(2), landingPoint(3));
+fprintf('Platform Centre: x =  %.2f, y =  %.2f, z = %.2f\n', PlatformCentroid(1), PlatformCentroid(2), PlatformCentroid(3)); 
+
+% Displaying 3D landing error
+fprintf('Error in x: %.2f mm\n', landingErrorVec(1));
+fprintf('Error in y: %.2f mm\n', landingErrorVec(2));
+fprintf('Error in z: %.2f mm\n', landingErrorVec(3));
+
+% Landing error as distance between two points
+fprintf('3D landing error: %.2f mm\n', landingError);
+
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
 % Find the velocity for each coordinate
@@ -296,7 +327,7 @@ fprintf('Start position:       %.2f, %.2f, %.2f\n', x_lowpass(1), y_lowpass(1), 
 
 fprintf('Maximum position:     %.2f, %.2f, %.2f\n',  max(x_lowpass), max(y_lowpass), max(z_lowpass));
 
-fprintf('Range of position:    %.2f, %.2f, %.2f\n', x(x_lowpass)-min(x_lowpass),  max(y_lowpass)-min(y_lowpass), max(z_lowpass)-min(z_lowpass));
+fprintf('Range of position:    %.2f, %.2f, %.2f\n', max(x_lowpass)-min(x_lowpass),  max(y_lowpass)-min(y_lowpass), max(z_lowpass)-min(z_lowpass));
 
 fprintf('Max velocity:         %.2f, %.2f, %.2f\n',  max(abs(x_velocity)),  max(abs(y_velocity)), max(abs(z_velocity)));
 
