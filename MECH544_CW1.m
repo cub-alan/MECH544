@@ -342,7 +342,7 @@ disp(orientationSummary)
 writetable(orientationSummary, 'orientationSummary.csv')
 
 % Generating the table as a figure
-fig = figure('Name','Orientation Summary','Color','w');
+fig = uifigure('Name','Orientation Summary','Color','w');
 fig.Position(3:4) = [700 180];
 
 uitable(fig, 'Data', orientationSummary, 'Units', 'normalized', 'Position', [0 0 1 1]);
