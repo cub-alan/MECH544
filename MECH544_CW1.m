@@ -75,7 +75,10 @@ z_raw = data_table {:,50};
 
 PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];
 
-% Will do the Pitch and Yaw after lunch
+% So far 3-DOF have been determined, the remaining three are pitch, yaw and
+% roll. However only one marker is on the drone, so only an estimated pitch
+% and yaw can be found, this is continued at the end of task 2 as it
+% requires the filtered flight path data.
 
 %% Task 2: Signal Conditioning & Noise Filtering
 
@@ -292,7 +295,7 @@ landingError = norm(landingErrorVec);
 
 % Displaying the landing results
 fprintf('\nLANDING RESULTS\n');
-fprintf('-------------------------\n');
+fprintf('---------------\n');
 fprintf('Landing Point: x = %.2f, y =  %.2f, Z =  %.2f\n', landingPoint(1), landingPoint(2), landingPoint(3));
 fprintf('Platform Centre: x =  %.2f, y =  %.2f, z = %.2f\n', PlatformCentroid(1), PlatformCentroid(2), PlatformCentroid(3)); 
 
@@ -303,6 +306,32 @@ fprintf('Error in z: %.2f mm\n', landingErrorVec(3));
 
 % Landing error as distance between two points
 fprintf('3D landing error: %.2f mm\n', landingError);
+
+%% Task 1 continued for Pitch and Yaw
+
+% Rough estimation of flight-path yaw and pitch from filtered data,
+x_velocity_fp = gradient(selected_data(:,1), dt); % horizontal width axis
+y_velocity_fp = gradient(selected_data(:,2), dt); % vertical axis
+z_velocity_fp = gradient(selected_data(:,3), dt); % horizontal depth axis
+
+% Estimating Yaw = direction of travel in the horizontal x-z plane
+yaw_est = atan2d(z_velocity_fp, x_velocity_fp);
+
+% Estimating Pitch = climb / descent angle relative to horizontal x-z plane
+pitch_est = atan2d(y_velocity_fp, hypot(x_velocity_fp, z_velocity_fp));
+
+% Estimating total yaw change.
+yaw_step = mod(diff(yaw_est) + 180, 360) - 180;
+totalYawTurn = sum(abs(yaw_step), 'omitnan');
+
+% Simple readout summary of orientation results
+fprintf('\nROUGH FLIGHT-PATH ORIENTATION\n');
+fprintf('------------------------------\n');
+fprintf('Yaw mean: %.2f degrees\n', mean(yaw_est, 'omitnan'));
+fprintf('Yaw SD: %.2f degrees\n', std(yaw_est, 'omitnan'));
+fprintf('Pitch mean: %.2f degrees\n', mean(pitch_est, 'omitnan'));
+fprintf('Pitch SD: %.2f degrees\n', std(pitch_est, 'omitnan'));
+fprintf('Total yaw turn: %.2f degrees\n', totalYawTurn);
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
