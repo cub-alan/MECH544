@@ -227,7 +227,7 @@ subplot(2,1,1);
     ylabel(sprintf('y position (%s)', pos_unit));
     xlabel('time (s)');
     title('vertical position: raw vs selected Butterworth low-pass');
-    legend('raw (gaps interpolated)', method_name{iSel}, 'interpolated samples', 'Location','best');
+    legend('raw', method_name{iSel});
     grid on;
     hold off;
 subplot(2,1,2);
