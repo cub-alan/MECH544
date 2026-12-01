@@ -542,3 +542,144 @@ figure();
 
 %Construct a kinematic model of the drone’s descent profile toward the
 %static platform. 
+%Puts position data into a N x 3 matrix (N = number of rows)
+P=[x_lowpass,y_lowpass,z_lowpass];
+%5 point moving average
+Ps = P;
+V=zeros(size(Ps));
+A=zeros(size(Ps));
+%Finds the derivative of position to find velocity, 
+%then the derivative of velocity to find acceleration.
+%for j=1: X, j=2: Y and j=3: Z  
+for j=1:3
+    V(:,j)=gradient(Ps(:,j),time);
+end
+for j=1:3
+    A(:,j)=gradient(V(:,j), time);
+end
+% Produces X Y and Z vectors for V and A.
+Vx = V(:,1);
+Vy = V(:,2);
+Vz = V(:,3);
+Ax = A(:,1);
+Ay = A(:,2);
+Az = A(:,3);
+% Counts the total number of rows.
+N = length(time);
+% zeros function creates a matrix N rows deep and 3 columns wide of 0s
+% This is purely for pre-allocating 
+P_pred = zeros(N,3);
+V_pred = zeros(N,3);
+P_pred(1,:)=Ps(1,:);
+V_pred(1,:)=V(1,:);
+% Predict the next sample
+% This fills the zero matricies with the respective predicted data
+for k = 1:N-1
+    % Predict position data 
+    P_pred(k+1,:) = Ps(k,:)+V(k,:)*dt+0.5*A(k,:)*dt^2;
+    % Predict velocity
+    V_pred(k+1,:) = V(k,:) + A(k,:)*dt;
+end
+% Compare predicted and experimental position data
+P_experiment = Ps;
+
+% Calculate prediction error
+Error_P = P_experiment(2:end,:) - P_pred(2:end,:);
+Error_V = V(2:end,:) - V_pred(2:end,:);
+
+% RMSE for each axis
+RMSE_X = sqrt(mean(Error_P(:,1).^2));
+RMSE_Y = sqrt(mean(Error_P(:,2).^2));
+RMSE_Z = sqrt(mean(Error_P(:,3).^2));
+
+% RMSE for each velocity
+
+RMSE_VX = sqrt(mean(Error_V(:,1).^2));
+RMSE_VY = sqrt(mean(Error_V(:,2).^2));
+RMSE_VZ = sqrt(mean(Error_V(:,3).^2));
+
+% Overall 3D position RMSE
+RMSE_3DP = sqrt(mean(sum(Error_P.^2,2)));
+% Overall 3D velocity RMSE
+RMSE_3DV = sqrt(mean(sum(Error_V.^2,2)));
+
+% RMSE displayed
+fprintf('RMSE X = %.4f\n', RMSE_X);
+fprintf('RMSE Y = %.4f\n', RMSE_Y);
+fprintf('RMSE Z = %.4f\n', RMSE_Z);
+fprintf('Overall 3DP RMSE = %.4f\n', RMSE_3DP);
+fprintf('RMSE VX = %.1f\n', RMSE_VX);
+fprintf('RMSE VY = %.1f\n', RMSE_VY);
+fprintf('RMSE VZ = %.1f\n', RMSE_VZ);
+fprintf('Overall 3DV RMSE = %.1f\n', RMSE_3DV);
+% Comparison of experimental and kinematic predicted data
+% Position subplots
+figure;
+    subplot(3,1,1);
+        plot(time, P_experiment(:,1),'b','LineWidth',1.5);
+        hold on;
+        plot(time, P_pred(:,1),'r--','LineWidth',1.5);
+        ylabel('X Position (mm)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('X Position');
+        grid on;
+    
+    subplot(3,1,2);
+        plot(time, P_experiment(:,2),'b','LineWidth',1.5);
+        hold on;
+        plot(time, P_pred(:,2),'r--','LineWidth',1.5);
+        ylabel('Y Position (mm)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Y Position');
+        grid on;
+    
+    subplot(3,1,3);
+        plot(time, P_experiment(:,3),'b','LineWidth',1.5);
+        hold on;
+        plot(time, P_pred(:,3),'r--','LineWidth',1.5);
+        ylabel('Z Position (mm)');
+        xlabel('Time (s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Z Position');
+        grid on;
+% Velocity Subplots
+figure;
+    subplot(3,1,1);
+        plot(time, Vx,'b','LineWidth',1.5);
+        hold on;
+        plot(time, V_pred(:,1),'r--','LineWidth',1.2);
+        ylabel('X Velocity (mm/s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('X Velocity');
+        grid on;
+    subplot(3,1,2);
+        plot(time, Vy,'b','LineWidth',1.5);
+        hold on;
+        plot(time, V_pred(:,2),'r--','LineWidth',1.2);
+        ylabel('Y Velocity (mm/s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Y Velocity');
+        grid on;
+    subplot(3,1,3);
+        plot(time, Vz,'b','LineWidth',1.5);
+        hold on;
+        plot(time, V_pred(:,3),'r--','LineWidth',1.2);
+        ylabel('Z Velocity (mm/s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Z Velocity');
+        grid on;
+%Instantaneous position/velocity error with respect to time
+figure;
+    plot(time(2:end),Error_P(:,1),'r--',time(2:end),Error_P(:,2),'g--',time(2:end),Error_P(:,3),'b--','LineWidth',1.2);
+    xlabel('Time (s)');
+    ylabel('Position Error (mm)');
+    title('Prediction Error');
+    legend('X Error','Y Error','Z Error','Location','eastoutside');
+    grid on;
+figure;
+    plot(time(2:end),Error_V(:,1),'r--',time(2:end),Error_V(:,2),'g--',time(2:end),Error_V(:,3),'b--','LineWidth',1.2);
+    xlabel('Time (s)');
+    ylabel('Velocity Error (mm/s)');
+    title('Prediction Error');
+    legend('X Velocity Error','Y Velocity Error','Z Velocity Error','Location','eastoutside');
+    grid on;
