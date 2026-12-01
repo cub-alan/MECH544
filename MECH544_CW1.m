@@ -333,6 +333,20 @@ fprintf('Pitch mean: %.2f degrees\n', mean(pitch_est, 'omitnan'));
 fprintf('Pitch SD: %.2f degrees\n', std(pitch_est, 'omitnan'));
 fprintf('Total yaw turn: %.2f degrees\n', totalYawTurn);
 
+% Generating a table for the results to use in report
+orientationSummary = table(mean(yaw_est,'omitnan'), std(yaw_est,'omitnan'), mean(pitch_est, 'omitnan'), std(pitch_est, 'omitnan'), totalYawTurn, 'VariableNames', {'Yaw Mean (deg)','Yaw SD (deg)', ...
+'Pitch Mean(deg)', 'Pitch SD (deg)', 'Total Yaw (deg)'});
+
+% Generating the table as a CSV file
+disp(orientationSummary)
+writetable(orientationSummary, 'orientationSummary.csv')
+
+% Generating the table as a figure
+fig = figure('Name','Orientation Summary','Color','w');
+fig.Position(3:4) = [700 180];
+
+uitable(fig, 'Data', orientationSummary, 'Units', 'normalized', 'Position', [0 0 1 1]);
+
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
 % Find the velocity for each coordinate
