@@ -75,11 +75,10 @@ z_raw = data_table {:,50};
 
 PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];
 
-
-
-
-
-
+% So far 3-DOF have been determined, the remaining three are pitch, yaw and
+% roll. However only one marker is on the drone, so only an estimated pitch
+% and yaw can be found, this is continued at the end of task 2 as it
+% requires the filtered flight path data.
 
 %% Task 2: Signal Conditioning & Noise Filtering
 
@@ -289,15 +288,42 @@ end
 landingPoint = [x_lowpass(end), y_lowpass(end), z_lowpass(end)];
 
 % Finding the distance from the platform centroid
-landingError = norm(landingPoint - PlatformCentroid);
+landingErrorVec = landingPoint - PlatformCentroid;
+
+% Total landing distance in 3D
+landingError = norm(landingErrorVec);
 
 % Displaying the landing results
 fprintf('\nLANDING RESULTS\n');
 fprintf('-------------------------\n');
-fprintf('Landing Point: %.2f, %.2f, %.2f\n', landingPoint(1), landingPoint(2), landingPoint(3));)
-fprintf('Platform Centre: %.2f, %.2f, %.2f\n', PlatformCentroid(1), PlatformCentroid(2), PlatformCentroid(3));
-fprintf('Landing error: %.2f mm\n', landingError); % Unit display for the landing error
+fprintf('Landing Point: x = %.2f, y =  %.2f, Z =  %.2f\n', landingPoint(1), landingPoint(2), landingPoint(3));
+fprintf('Platform Centre: x =  %.2f, y =  %.2f, z = %.2f\n', PlatformCentroid(1), PlatformCentroid(2), PlatformCentroid(3)); 
 
+% Displaying 3D landing error
+fprintf('Error in x: %.2f mm\n', landingErrorVec(1));
+fprintf('Error in y: %.2f mm\n', landingErrorVec(2));
+fprintf('Error in z: %.2f mm\n', landingErrorVec(3));
+
+% Landing error as distance between two points
+fprintf('3D landing error: %.2f mm\n', landingError);
+
+% Rough estimation of flight-path yaw and pitch from filtered data,
+
+x_velocity_fp = gradient(selected_data(:,1), dt); % horizontal width axis
+y_velocity_fp = gradient(selected_data(:,2), dt); % vertical axis
+z_velocity_fp = gradient(selected_data(:,3), dt); % horizontal depth axis
+
+% Estimating Yaw = direction of travel in the horizontal x-z plane
+yaw_est = rad2deg(unwrap(atan2(z_velocity_fp, x_velocity_fp)));
+
+% Estimating Pitch = climb / descent angle relative to horizontal x-z plane
+pitch_est = rad2deg(atan2(y_velocity_fp, hypot(x_velocity_fp, z_velocity_fp)));
+
+% Simple read
+fprintf('\nROUGH FLIGHT-PATH ORIENTATION\n');
+fprintf('--------------------------------------\n');
+fprintf('Yaw range:   %.2f degrees\n', max(yaw_est) - min(yaw_est));
+fprintf('Pitch range: %.2f degrees\n', max(pitch_est) - min(pitch_est));
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
