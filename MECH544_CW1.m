@@ -11,7 +11,7 @@ clc; % clear command window
 clear; % clear work space
 close all; % closes all existing figures
 
-Take2 = 'Group 1 Take 2 Drone.csv'; % open the file for take 2
+Take2 = 'Group 1 Take 3 Drone.csv'; % open the file for take 2
 
 % create a title for the command window
 fprintf("   MECH544 COURSE WORK 1 : LANDING A DRONE ON A STATIONARY PLATFORM\n")
@@ -71,10 +71,6 @@ z_raw = data_table {:,50};
 
 %% Task 2: Signal Conditioning & Noise Filtering
 
-% Identify and quantify noise/dropouts in raw optical
-%tracking data (e.g., marker occlusions, jitter). Design and compare digital filtering techniques
-%to clean position signals.
-
 % find any missing frame by finding missing x, y or z values
 Missing_Frame = isnan(x_raw) | isnan(y_raw) | isnan(z_raw);
 
@@ -125,8 +121,8 @@ z_highpass = filtfilt (b_high,a_high,z_clean);
 
 
 % noise quantifying 
-axis_std = squeeze(std(marker_data, 0, 1, 'omitnan'));
-axis_RMS = sqrt(mean(axis_std.^2, 2, 'omitnan'));
+axis_std = squeeze(std(marker_data, 0, 1, 'omitnan')); % find the standard deviation of the marker data
+axis_RMS = sqrt(mean(axis_std.^2, 2, 'omitnan')); % find the root mean squared of the std
 
 fprintf('noise quantification\n');
 fprintf('--------------------------------------\n');
@@ -141,7 +137,7 @@ spike_mask = isoutlier(cord_clean - movmedian(cord_clean,5), 'median', 'Threshol
 fprintf('spikes (>6 scaled MAD from 5-pt median): x: %d | y: %d | z: %d\n\n', sum(spike_mask,1));
 
 % filter comparison
-freq_list = unique([3, Freq_low, 10]); % better worth with 3, freq low and 10 hz cutoff freqs
+freq_list = unique([3, Freq_low, 10]); % butter worth with 3, freq low and 10 hz cutoff freqs
 num_butterworth = numel(freq_list);
 Cuttoff = find(freq_list == Freq_low); 
 
@@ -161,7 +157,7 @@ data_filt = cell(1,Total_filt); % stores the data produced by each filt method
 for k = 1:num_butterworth
     [b_k,a_k] = butter(2, freq_list(k)/(Sample_freq/2), 'low'); % run a second order lowpass butterworth 
     data_filt{k} = filtfilt(b_k, a_k, cord_clean); % store the filter data
-    method_name{k} = sprintf('Butterworth LP %g Hz', freq_list(k)); % display each of the filtered data on teh command windin
+    method_name{k} = sprintf('Butterworth LP %g Hz', freq_list(k)); % save the name of each filter
 end
 
 data_filt{num_butterworth+1} = movmean(cord_clean, smooth_perams); % calculate the moving average 
@@ -247,7 +243,7 @@ for k = 1:3
     % Calculate the power spectrum of the cleaned raw data
     [Pxx_raw, f_hz] = pwelch(detrend(cord_clean(:,k)), [], [], [], Sample_freq);
 
-    % Calculate the power spectrum of the selected filtered data
+    % Calculate the power spectrum of the filtered data
     Pxx_lp = pwelch(detrend(selected_data(:,k)), [], [], [], Sample_freq);
 
     % Plot the raw signal power spectrum
@@ -267,21 +263,15 @@ for k = 1:3
     title(sprintf('%s position spectrum', axis_name{k}));
 
     if k == 1
-        legend('raw', method_name{iSel}, ...
-            sprintf('high-pass fc %g Hz', Freq_high), ...
-            sprintf('low-pass fc %g Hz', Freq_low), ...
-            'Location','northeast');
+        legend('raw', method_name{iSel},sprintf('high-pass fc %g Hz', Freq_high), sprintf('low-pass fc %g Hz', Freq_low), 'Location','northeast');
     end
 
     if k == 3
         xlabel('frequency (Hz)');
     end
-
     grid on;
     hold off;
-
 end
-
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
@@ -302,26 +292,15 @@ z_acceleration = gradient(z_velocity, dt);
 fprintf('\nMOTION SUMMARY (X, Y, Z)\n');
 fprintf('--------------------------------------\n');
 
-fprintf('Start position:       %.2f, %.2f, %.2f\n', ...
-    x_lowpass(1), y_lowpass(1), z_lowpass(1));
+fprintf('Start position:       %.2f, %.2f, %.2f\n', x_lowpass(1), y_lowpass(1), z_lowpass(1));
 
-fprintf('Maximum position:     %.2f, %.2f, %.2f\n', ...
-    max(x_lowpass), max(y_lowpass), max(z_lowpass));
+fprintf('Maximum position:     %.2f, %.2f, %.2f\n',  max(x_lowpass), max(y_lowpass), max(z_lowpass));
 
-fprintf('Range of position:    %.2f, %.2f, %.2f\n', ...
-    max(x_lowpass)-min(x_lowpass), ...
-    max(y_lowpass)-min(y_lowpass), ...
-    max(z_lowpass)-min(z_lowpass));
+fprintf('Range of position:    %.2f, %.2f, %.2f\n', x(x_lowpass)-min(x_lowpass),  max(y_lowpass)-min(y_lowpass), max(z_lowpass)-min(z_lowpass));
 
-fprintf('Max velocity:         %.2f, %.2f, %.2f\n', ...
-    max(abs(x_velocity)), ...
-    max(abs(y_velocity)), ...
-    max(abs(z_velocity)));
+fprintf('Max velocity:         %.2f, %.2f, %.2f\n',  max(abs(x_velocity)),  max(abs(y_velocity)), max(abs(z_velocity)));
 
-fprintf('Max acceleration:     %.2f, %.2f, %.2f\n', ...
-    max(abs(x_acceleration)), ...
-    max(abs(y_acceleration)), ...
-    max(abs(z_acceleration)));
+fprintf('Max acceleration:     %.2f, %.2f, %.2f\n',  max(abs(x_acceleration)),  max(abs(y_acceleration)), max(abs(z_acceleration)));
 
 % Coordinate against time
 figure();
