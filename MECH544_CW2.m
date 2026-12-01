@@ -1,3 +1,10 @@
+%% Group members name | student number 
+%--------------------------------------
+% Jacob Holwill       | 10859926
+% Thomas McHenry      | 10863323
+% William Shickle     | 10868386
+% Calder Bennetts     | 10779989
+
 %Primary Objective: Using the motion-capture data and kinematic modelling approaches introduced
 %in CW1, develop an offline simulation of a Robolink CoDrone EDU flying towards and landing
 %on a 6-DOF motion platform. The objective is to investigate how different flight and landing
