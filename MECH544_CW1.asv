@@ -67,6 +67,8 @@ marker_x = marker_mean(1,:);
 marker_y = marker_mean(2,:);
 marker_z = marker_mean(3,:);
 
+% Drone Position data
+
 x_raw = data_table {:,48}; 
 y_raw = data_table {:,49}; 
 z_raw = data_table {:,50}; 
@@ -230,7 +232,7 @@ subplot(2,1,1);
     ylabel(sprintf('y position (%s)', pos_unit));
     xlabel('time (s)');
     title('vertical position: raw vs selected Butterworth low-pass');
-    legend('raw (gaps interpolated)', method_name{iSel}, 'interpolated samples', 'Location','best');
+    legend('raw', method_name{iSel});
     grid on;
     hold off;
 subplot(2,1,2);
@@ -314,6 +316,17 @@ x_velocity_fp = gradient(selected_data(:,1), dt); % horizontal width axis
 y_velocity_fp = gradient(selected_data(:,2), dt); % vertical axis
 z_velocity_fp = gradient(selected_data(:,3), dt); % horizontal depth axis
 
+fprintf('\nVELOCITY CHECK\n');
+fprintf('--------------\n');
+fprintf('dt = %.6f s\n', dt);
+fprintf('Mean |X Velocity|: %.2f mm/s\n', ...
+        mean(abs(x_velocity_fp),'omitnan'));
+fprintf('Mean |Y Velocity|: %.2f mm/s\n', ...
+        mean(abs(y_velocity_fp),'omitnan'));
+fprintf('Mean |Z Velocity|: %.2f mm/s\n', ...
+        mean(abs(z_velocity_fp),'omitnan'));
+
+
 % Estimating Yaw = direction of travel in the horizontal x-z plane
 yaw_est = atan2d(z_velocity_fp, x_velocity_fp);
 
@@ -334,7 +347,7 @@ fprintf('Pitch SD: %.2f degrees\n', std(pitch_est, 'omitnan'));
 fprintf('Total yaw turn: %.2f degrees\n', totalYawTurn);
 
 % Generating a table for the results to use in report
-orientationSummary = table(mean(yaw_est,'omitnan'), std(yaw_est,'omitnan'), mean(pitch_est, 'omitnan'), std(pitch_est, 'omitnan'), totalYawTurn, 'VariableNames', {'Yaw Mean (deg)','YawSD_deg', ...
+orientationSummary = table(mean(yaw_est,'omitnan'), std(yaw_est,'omitnan'), mean(pitch_est, 'omitnan'), std(pitch_est, 'omitnan'), totalYawTurn, 'VariableNames', {'Yaw Mean (deg)','Yaw SD (deg)', ...
 'Pitch Mean(deg)', 'Pitch SD (deg)', 'Total Yaw (deg)'});
 
 % Generating the table as a CSV file
@@ -342,10 +355,69 @@ disp(orientationSummary)
 writetable(orientationSummary, 'orientationSummary.csv')
 
 % Generating the table as a figure
-fig = figure('Name','Orientation Summary','Color','w');
+fig = uifigure('Name','Orientation Summary','Color','w');
 fig.Position(3:4) = [700 180];
 
 uitable(fig, 'Data', orientationSummary, 'Units', 'normalized', 'Position', [0 0 1 1]);
+
+% Global to Body frame transformation
+
+% Roll cannot be determined from a single marker point on the drone. a zero
+% value is used to demonstrate method.
+
+roll_est = 0;
+
+% Body frame velocity array
+
+V_body = zeros(length(yaw_est),3);
+
+% Applying the full 
+for i = 1:length(yaw_est)
+
+% rotation matrix for estimated Yaw heading
+
+Rz = [ cosd(yaw_est(i)) sind(yaw_est(i)) 0;
+     -sind(yaw_est(i)) cosd(yaw_est(i)) 0;
+          0                0         1];
+
+% rotation matrix for estimated pitch heading
+
+Ry = [ cosd(pitch_est(i)) 0 -sind(pitch_est(i));
+               0          1          0;
+       sind(pitch_est(i)) 0  cosd(pitch_est(i))];
+
+
+% rotation matrix for estimated roll
+Rx = [1        0                 0;
+      0 cosd(roll_est) sind(roll_est);
+      0 -sind(roll_est) cosd(roll_est)];
+
+% combined rotation matrix for the full global to body fram transformation.
+
+R = Rx * Ry * Rz;
+
+
+% Global velocity vector
+V_global = [x_velocity_fp(i);
+            y_velocity_fp(i);
+            z_velocity_fp(i)];
+
+% Performing a global to body frame transformation relative to the
+% direction of travel
+
+V_body(i,:) = (R * V_global)';
+
+end
+
+
+% Body-frame velocity components output in command window
+fprintf('\nGLOBAL TO BODY FRAME TRANSFORMATION\n');
+fprintf('-----------------------------------\n');
+fprintf('Mean Forward Velocity (u): %.2f mm/s\n', mean(V_body(:,1),'omitnan'));
+fprintf('Forward Velocity SD: %.2f mm/s\n', std(V_body(:,1),'omitnan'));
+fprintf('Mean Lateral Velocity (v): %.2f mm/s\n', mean(V_body(:,2),'omitnan'));
+fprintf('Lateral Velocity SD: %.2f mm/s\n', std(V_body(:,2),'omitnan'));
+
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
@@ -542,3 +614,144 @@ figure();
 
 %Construct a kinematic model of the drone’s descent profile toward the
 %static platform. 
+%Puts position data into a N x 3 matrix (N = number of rows)
+P=[x_lowpass,y_lowpass,z_lowpass];
+%5 point moving average
+Ps = P;
+V=zeros(size(Ps));
+A=zeros(size(Ps));
+%Finds the derivative of position to find velocity, 
+%then the derivative of velocity to find acceleration.
+%for j=1: X, j=2: Y and j=3: Z  
+for j=1:3
+    V(:,j)=gradient(Ps(:,j),time);
+end
+for j=1:3
+    A(:,j)=gradient(V(:,j), time);
+end
+% Produces X Y and Z vectors for V and A.
+Vx = V(:,1);
+Vy = V(:,2);
+Vz = V(:,3);
+Ax = A(:,1);
+Ay = A(:,2);
+Az = A(:,3);
+% Counts the total number of rows.
+N = length(time);
+% zeros function creates a matrix N rows deep and 3 columns wide of 0s
+% This is purely for pre-allocating 
+P_pred = zeros(N,3);
+V_pred = zeros(N,3);
+P_pred(1,:)=Ps(1,:);
+V_pred(1,:)=V(1,:);
+% Predict the next sample
+% This fills the zero matricies with the respective predicted data
+for k = 1:N-1
+    % Predict position data 
+    P_pred(k+1,:) = Ps(k,:)+V(k,:)*dt+0.5*A(k,:)*dt^2;
+    % Predict velocity
+    V_pred(k+1,:) = V(k,:) + A(k,:)*dt;
+end
+% Compare predicted and experimental position data
+P_experiment = Ps;
+
+% Calculate prediction error
+Error_P = P_experiment(2:end,:) - P_pred(2:end,:);
+Error_V = V(2:end,:) - V_pred(2:end,:);
+
+% RMSE for each axis
+RMSE_X = sqrt(mean(Error_P(:,1).^2));
+RMSE_Y = sqrt(mean(Error_P(:,2).^2));
+RMSE_Z = sqrt(mean(Error_P(:,3).^2));
+
+% RMSE for each velocity
+
+RMSE_VX = sqrt(mean(Error_V(:,1).^2));
+RMSE_VY = sqrt(mean(Error_V(:,2).^2));
+RMSE_VZ = sqrt(mean(Error_V(:,3).^2));
+
+% Overall 3D position RMSE
+RMSE_3DP = sqrt(mean(sum(Error_P.^2,2)));
+% Overall 3D velocity RMSE
+RMSE_3DV = sqrt(mean(sum(Error_V.^2,2)));
+
+% RMSE displayed
+fprintf('RMSE X = %.4f\n', RMSE_X);
+fprintf('RMSE Y = %.4f\n', RMSE_Y);
+fprintf('RMSE Z = %.4f\n', RMSE_Z);
+fprintf('Overall 3DP RMSE = %.4f\n', RMSE_3DP);
+fprintf('RMSE VX = %.1f\n', RMSE_VX);
+fprintf('RMSE VY = %.1f\n', RMSE_VY);
+fprintf('RMSE VZ = %.1f\n', RMSE_VZ);
+fprintf('Overall 3DV RMSE = %.1f\n', RMSE_3DV);
+% Comparison of experimental and kinematic predicted data
+% Position subplots
+figure;
+    subplot(3,1,1);
+        plot(time, P_experiment(:,1),'b','LineWidth',1.5);
+        hold on;
+        plot(time, P_pred(:,1),'r--','LineWidth',1.5);
+        ylabel('X Position (mm)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('X Position');
+        grid on;
+    
+    subplot(3,1,2);
+        plot(time, P_experiment(:,2),'b','LineWidth',1.5);
+        hold on;
+        plot(time, P_pred(:,2),'r--','LineWidth',1.5);
+        ylabel('Y Position (mm)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Y Position');
+        grid on;
+    
+    subplot(3,1,3);
+        plot(time, P_experiment(:,3),'b','LineWidth',1.5);
+        hold on;
+        plot(time, P_pred(:,3),'r--','LineWidth',1.5);
+        ylabel('Z Position (mm)');
+        xlabel('Time (s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Z Position');
+        grid on;
+% Velocity Subplots
+figure;
+    subplot(3,1,1);
+        plot(time, Vx,'b','LineWidth',1.5);
+        hold on;
+        plot(time, V_pred(:,1),'r--','LineWidth',1.2);
+        ylabel('X Velocity (mm/s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('X Velocity');
+        grid on;
+    subplot(3,1,2);
+        plot(time, Vy,'b','LineWidth',1.5);
+        hold on;
+        plot(time, V_pred(:,2),'r--','LineWidth',1.2);
+        ylabel('Y Velocity (mm/s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Y Velocity');
+        grid on;
+    subplot(3,1,3);
+        plot(time, Vz,'b','LineWidth',1.5);
+        hold on;
+        plot(time, V_pred(:,3),'r--','LineWidth',1.2);
+        ylabel('Z Velocity (mm/s)');
+        legend('Experiment','Kinematic','Location','eastoutside');
+        title('Z Velocity');
+        grid on;
+%Instantaneous position/velocity error with respect to time
+figure;
+    plot(time(2:end),Error_P(:,1),'r--',time(2:end),Error_P(:,2),'g--',time(2:end),Error_P(:,3),'b--','LineWidth',1.2);
+    xlabel('Time (s)');
+    ylabel('Position Error (mm)');
+    title('Prediction Error');
+    legend('X Error','Y Error','Z Error','Location','eastoutside');
+    grid on;
+figure;
+    plot(time(2:end),Error_V(:,1),'r--',time(2:end),Error_V(:,2),'g--',time(2:end),Error_V(:,3),'b--','LineWidth',1.2);
+    xlabel('Time (s)');
+    ylabel('Velocity Error (mm/s)');
+    title('Prediction Error');
+    legend('X Velocity Error','Y Velocity Error','Z Velocity Error','Location','eastoutside');
+    grid on;

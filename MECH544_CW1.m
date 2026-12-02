@@ -67,6 +67,8 @@ marker_x = marker_mean(1,:);
 marker_y = marker_mean(2,:);
 marker_z = marker_mean(3,:);
 
+% Drone Position data
+
 x_raw = data_table {:,48}; 
 y_raw = data_table {:,49}; 
 z_raw = data_table {:,50}; 
@@ -314,6 +316,17 @@ x_velocity_fp = gradient(selected_data(:,1), dt); % horizontal width axis
 y_velocity_fp = gradient(selected_data(:,2), dt); % vertical axis
 z_velocity_fp = gradient(selected_data(:,3), dt); % horizontal depth axis
 
+fprintf('\nVELOCITY CHECK\n');
+fprintf('--------------\n');
+fprintf('dt = %.6f s\n', dt);
+fprintf('Mean |X Velocity|: %.2f mm/s\n', ...
+        mean(abs(x_velocity_fp),'omitnan'));
+fprintf('Mean |Y Velocity|: %.2f mm/s\n', ...
+        mean(abs(y_velocity_fp),'omitnan'));
+fprintf('Mean |Z Velocity|: %.2f mm/s\n', ...
+        mean(abs(z_velocity_fp),'omitnan'));
+
+
 % Estimating Yaw = direction of travel in the horizontal x-z plane
 yaw_est = atan2d(z_velocity_fp, x_velocity_fp);
 
@@ -346,6 +359,67 @@ fig = uifigure('Name','Orientation Summary','Color','w');
 fig.Position(3:4) = [700 180];
 
 uitable(fig, 'Data', orientationSummary, 'Units', 'normalized', 'Position', [0 0 1 1]);
+
+% Global to Body frame transformation
+
+% Roll cannot be determined from a single marker point on the drone. 
+% A zero value is used to demonstrate method.
+
+roll_est = 0;
+
+% Body frame velocity matrix
+
+V_body = zeros(length(yaw_est),3);
+
+% Applying the 6-DOF transform framework at each time step, and converting
+% the global fram velocities into body-frame velocities.
+
+for i = 1:length(yaw_est)
+
+% rotation matrix for estimated Yaw heading
+
+Rz = [ cosd(yaw_est(i)) sind(yaw_est(i)) 0;
+     -sind(yaw_est(i)) cosd(yaw_est(i)) 0;
+          0                0         1];
+
+% rotation matrix for estimated pitch heading
+
+Ry = [ cosd(pitch_est(i)) 0 -sind(pitch_est(i));
+               0          1          0;
+       sind(pitch_est(i)) 0  cosd(pitch_est(i))];
+
+
+% rotation matrix for estimated roll
+Rx = [1        0                 0;
+      0 cosd(roll_est) sind(roll_est);
+      0 -sind(roll_est) cosd(roll_est)];
+
+% combined rotation matrix for the full global to body fram transformation.
+
+R = Rx * Ry * Rz;
+
+
+% Global velocity vectors
+V_global = [x_velocity_fp(i);
+            y_velocity_fp(i);
+            z_velocity_fp(i)];
+
+% Performing a global to body frame transformation relative to the
+% direction of travel
+
+V_body(i,:) = (R * V_global)';
+
+end
+
+
+% Body-frame velocity components output in command window
+fprintf('\nGLOBAL TO BODY FRAME TRANSFORMATION\n');
+fprintf('-----------------------------------\n');
+fprintf('Mean Forward Velocity (u): %.2f mm/s\n', mean(V_body(:,1),'omitnan'));
+fprintf('Forward Velocity SD: %.2f mm/s\n', std(V_body(:,1),'omitnan'));
+fprintf('Mean Lateral Velocity (v): %.2f mm/s\n', mean(V_body(:,2),'omitnan'));
+fprintf('Lateral Velocity SD: %.2f mm/s\n', std(V_body(:,2),'omitnan'));
+
 
 %% Task 3: Data Visualization & Exploratory Data Analysis
 
