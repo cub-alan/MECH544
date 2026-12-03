@@ -675,6 +675,9 @@ RMSE_3DP = sqrt(mean(sum(Error_P.^2,2)));
 % Overall 3D velocity RMSE
 RMSE_3DV = sqrt(mean(sum(Error_V.^2,2)));
 
+
+fprintf('\n\nRMSE\n');
+fprintf('------------------------------------------\n');
 % RMSE displayed
 fprintf('RMSE X = %.4f\n', RMSE_X);
 fprintf('RMSE Y = %.4f\n', RMSE_Y);
