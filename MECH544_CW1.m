@@ -614,8 +614,6 @@ figure();
 
 %% Task 4: Kinematic Modeling
 
-%Construct a kinematic model of the drone’s descent profile toward the
-%static platform. 
 %Puts position data into a N x 3 matrix (N = number of rows)
 P=[x_lowpass,y_lowpass,z_lowpass];
 %5 point moving average
