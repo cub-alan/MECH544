@@ -616,7 +616,6 @@ figure();
 
 %Puts position data into a N x 3 matrix (N = number of rows)
 P=[x_lowpass,y_lowpass,z_lowpass];
-%5 point moving average
 Ps = P;
 V=zeros(size(Ps));
 A=zeros(size(Ps));
@@ -655,14 +654,30 @@ end
 % Compare predicted and experimental position data
 P_experiment = Ps;
 
+% Rough estimation of flight-path yaw and pitch from filtered data,
+Vx_fp = gradient(P_pred(:,1), dt); % horizontal width axis
+Vy_fp = gradient(P_pred(:,2), dt); % vertical axis
+Vz_fp = gradient(P_pred(:,3), dt); % horizontal depth axis
+
+% Estimating Yaw = direction of travel in the horizontal x-z plane
+yaw_pred = atan2d(Vz_fp, Vx_fp);
+
+% Estimating Pitch = climb / descent angle relative to horizontal x-z plane
+pitch_pred = atan2d(Vy_fp, hypot(Vx_fp, Vz_fp));
+
 % Calculate prediction error
 Error_P = P_experiment(2:end,:) - P_pred(2:end,:);
 Error_V = V(2:end,:) - V_pred(2:end,:);
+Error_Y = yaw_est-yaw_pred;
+Error_Pit = pitch_est-pitch_pred;
 
 % RMSE for each axis
 RMSE_X = sqrt(mean(Error_P(:,1).^2));
 RMSE_Y = sqrt(mean(Error_P(:,2).^2));
 RMSE_Z = sqrt(mean(Error_P(:,3).^2));
+% RMSE for yaw and pitch
+RMSE_Yaw = sqrt(mean(Error_Y(:,1).^2));
+RMSE_Pit = sqrt(mean(Error_Pit(:,1).^2));
 
 % RMSE for each velocity
 
@@ -675,10 +690,9 @@ RMSE_3DP = sqrt(mean(sum(Error_P.^2,2)));
 % Overall 3D velocity RMSE
 RMSE_3DV = sqrt(mean(sum(Error_V.^2,2)));
 
-
-fprintf('\n\nRMSE\n');
-fprintf('------------------------------------------\n');
 % RMSE displayed
+fprintf('\nKinematic ERROR METRICS\n');
+fprintf('--------------------------------------\n');
 fprintf('RMSE X = %.4f\n', RMSE_X);
 fprintf('RMSE Y = %.4f\n', RMSE_Y);
 fprintf('RMSE Z = %.4f\n', RMSE_Z);
@@ -687,6 +701,8 @@ fprintf('RMSE VX = %.1f\n', RMSE_VX);
 fprintf('RMSE VY = %.1f\n', RMSE_VY);
 fprintf('RMSE VZ = %.1f\n', RMSE_VZ);
 fprintf('Overall 3DV RMSE = %.1f\n', RMSE_3DV);
+fprintf('RMSE Yaw = %.3f\n', RMSE_Yaw);
+fprintf('RMSE Pitch = %.3f\n', RMSE_Pit)
 % Comparison of experimental and kinematic predicted data
 % Position subplots
 figure;
@@ -743,7 +759,25 @@ figure;
         legend('Experiment','Kinematic','Location','eastoutside');
         title('Z Velocity');
         grid on;
-%Instantaneous position/velocity error with respect to time
+% Orientation Subplots
+figure;
+    subplot(3,1,1)
+        plot(time,yaw_est,'b','LineWidth',1.5);
+        hold on;
+        plot(time,yaw_pred,'r--','LineWidth',1.2);
+        ylabel('Yaw Angle (deg)');
+        legend('Estimated','Kinematic','Location','eastoutside');
+        title('Yaw Angle');
+        grid on;
+    subplot(3,1,2)
+        plot(time,pitch_est,'b','LineWidth',1.5);
+            hold on;
+            plot(time,pitch_pred,'r--','LineWidth',1.2);
+            ylabel('Pitch Angle (deg)');
+            legend('Estimated','Kinematic','Location','eastoutside');
+            title('Pitch Angle');
+            grid on;
+%Instantaneous attitude/position/velocity error with respect to time
 figure;
     plot(time(2:end),Error_P(:,1),'r--',time(2:end),Error_P(:,2),'g--',time(2:end),Error_P(:,3),'b--','LineWidth',1.2);
     xlabel('Time (s)');
@@ -757,4 +791,11 @@ figure;
     ylabel('Velocity Error (mm/s)');
     title('Prediction Error');
     legend('X Velocity Error','Y Velocity Error','Z Velocity Error','Location','eastoutside');
+    grid on;
+figure;
+    plot(time,Error_Y,'r--',time,Error_Pit,'g--','LineWidth',1.2);
+    xlabel('Time (s)');
+    ylabel('Angle Error (deg)');
+    title('Prediction Error');
+    legend('Yaw Error','Pitch Error','Location','eastoutside');
     grid on;
