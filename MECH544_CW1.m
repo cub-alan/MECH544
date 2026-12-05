@@ -35,6 +35,11 @@ Sample_freq = 120;   % [Hz]
 % get the time derivative
 dt = 1/Sample_freq;   % [s]
 
+t_off = 1.0;    % take-off [s]
+t1    = 16.5;   % start of final descent [s]
+t2    = 22.0;   % start of the drop [s]
+t3    = 22.8;   % touchdown [s]
+
 % ensure the frame rate is correct
 fprintf('frame rate: %.2f Hz | Sample frequency: %d Hz\n\n', 1/mean(diff(time),'omitnan'), Sample_freq);
 
@@ -83,6 +88,14 @@ z_raw = data_table {:,50};   % [mm]
 
 PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];   % [mm]
 
+x_raw = x_raw - PlatformCentroid(1);          % [mm]
+y_raw = y_raw - PlatformCentroid(2);          % [mm]
+z_raw = z_raw - PlatformCentroid(3);          % [mm]
+marker_x = marker_x - PlatformCentroid(1);    % [mm]
+marker_y = marker_y - PlatformCentroid(2);    % [mm]
+marker_z = marker_z - PlatformCentroid(3);    % [mm]
+PlatformCentroid = [0 0 0];                   % [mm]
+
 % So far 3-DOF have been determined, the remaining three are pitch, yaw and
 % roll. However only one marker is on the drone, so only an estimated pitch
 % and yaw can be found, this is continued at the end of task 2 as it
@@ -114,7 +127,6 @@ end
 fprintf('\n');
 
 % create adjustable cut off frequencies
-Freq_low = 6;   % [Hz]
 Freq_high = 0.5;   % [Hz]
 
 % create cleaned versions of the raw data 
@@ -180,6 +192,9 @@ fprintf('residual analysis\n');
 fprintf('--------------------------------------\n');
 fprintf('suggested cut-off (Hz): x %.1f | y %.1f | z %.1f\n', best_fc);
 fprintf('noise estimate (mm):    x %.3f | y %.3f | z %.3f\n\n', noise_est);
+
+Freq_low = max(best_fc);   % highest of the three, so no axis is over-smoothed [Hz]
+fprintf('low-pass cut-off used: %.1f Hz\n', Freq_low);
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
