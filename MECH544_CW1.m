@@ -5,6 +5,12 @@
 % William Shickle     | 10868386
 % Calder Bennetts     | 10779989
 
+%% Units used throughout
+% position, error and noise: mm     time: s
+% velocity: mm/s                    acceleration: mm/s^2
+% angle: deg                        frequency: Hz
+% power spectral density: mm^2/Hz   window and gap lengths: samples
+
 %% Set Up
 
 clc; % clear command window
@@ -23,11 +29,11 @@ data_table = readtable(Take2,remove_header_2);
 
 %set the known variables from the table
 frames = data_table{:,1}; 
-time = data_table{:,2}; 
-Sample_freq = 120;
+time = data_table{:,2};   % [s]
+Sample_freq = 120;   % [Hz]
 
 % get the time derivative
-dt = 1/Sample_freq;
+dt = 1/Sample_freq;   % [s]
 
 % ensure the frame rate is correct
 fprintf('frame rate: %.2f Hz | Sample frequency: %d Hz\n\n', 1/mean(diff(time),'omitnan'), Sample_freq);
@@ -43,7 +49,7 @@ to_mm     = 1;       % multiply positions by this to get millimetres
 axis_name = {'x','y','z'};
 
 % create a data table for the stationary platform values
-marker_data = data_table{:,3:44};
+marker_data = data_table{:,3:44};   % [mm]
 
 % Reshape table so that all x,y,z values are linked together in a 3D matrix
 marker_data = reshape(marker_data, [], 3, 14);
@@ -61,7 +67,7 @@ ok(14) = false;
 marker_data = marker_data(:,:,ok);
 
 % Calculate average position of each stationary marker
-marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));
+marker_mean = squeeze(mean(marker_data, 1, 'omitnan'));   % [mm]
 
 marker_x = marker_mean(1,:);
 marker_y = marker_mean(2,:);
@@ -69,13 +75,13 @@ marker_z = marker_mean(3,:);
 
 % Drone Position data
 
-x_raw = data_table {:,48}; 
-y_raw = data_table {:,49}; 
-z_raw = data_table {:,50}; 
+x_raw = data_table {:,48};   % [mm]
+y_raw = data_table {:,49};   % [mm]
+z_raw = data_table {:,50};   % [mm]
 
 % Finding the center of the landing platform
 
-PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];
+PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];   % [mm]
 
 % So far 3-DOF have been determined, the remaining three are pitch, yaw and
 % roll. However only one marker is on the drone, so only an estimated pitch
@@ -94,7 +100,7 @@ Missing_start = find(Missing_edge == 1);
 % Indices where a missing run ends (transition 1 -> 0)
 Missing_end   = find(Missing_edge == -1) - 1; 
 % Length (number of frames) of each missing run
-Missing_len   = Missing_end - Missing_start + 1; 
+Missing_len   = Missing_end - Missing_start + 1;   % [frames]
 
 % display the found data on the command window
 fprintf('dropouts in the data\n');
@@ -108,58 +114,179 @@ end
 fprintf('\n');
 
 % create adjustable cut off frequencies
-Freq_low = 6;
-Freq_high = 0.5;
+Freq_low = 6;   % [Hz]
+Freq_high = 0.5;   % [Hz]
 
 % create cleaned versions of the raw data 
-x_clean = fillmissing(x_raw,'linear','EndValues','nearest');
-y_clean = fillmissing(y_raw,'linear','EndValues','nearest');
-z_clean = fillmissing(z_raw,'linear','EndValues','nearest');
-cord_clean = [x_clean, y_clean, z_clean];
+x_clean = fillmissing(x_raw,'linear','EndValues','nearest');   % [mm]
+y_clean = fillmissing(y_raw,'linear','EndValues','nearest');   % [mm]
+z_clean = fillmissing(z_raw,'linear','EndValues','nearest');   % [mm]
+cord_filled = [x_clean, y_clean, z_clean];
+
+% Replace spikes with the Hampel filter (5 samples each side, 6 sigma)
+[cord_clean, spikes] = hampel(cord_filled, 5, 6);
+x_clean = cord_clean(:,1);
+y_clean = cord_clean(:,2);
+z_clean = cord_clean(:,3);
+
+% Plot what was flagged, to check touchdown is not being removed
+figure;
+for k = 1:3
+    subplot(3,1,k);
+    plot(time, cord_filled(:,k));
+    hold on;
+    plot(time(spikes(:,k)), cord_filled(spikes(:,k),k), 'ro');
+    ylabel(sprintf('%s position (mm)', axis_name{k}));
+    xlabel('time (s)');
+    title(sprintf('%s: samples flagged as spikes', axis_name{k}));
+    grid on;
+    hold off;
+end
+
+% Residual analysis (Winter) to justify the low-pass cut-off
+fc_test = 1:0.5:20;   % [Hz]
+res_rms = zeros(numel(fc_test), 3);   % [mm]
+for i = 1:numel(fc_test)
+    [b,a] = butter(2, fc_test(i)/(Sample_freq/2));
+    r = cord_clean - filtfilt(b, a, cord_clean);
+    res_rms(i,:) = sqrt(mean(r(~Missing_Frame,:).^2, 1));
+end
+
+% Fit a line to the 12-20 Hz tail. Its intercept estimates the noise level;
+% the cut-off is where the residual first drops to that level.
+tail = fc_test >= 12;
+best_fc = nan(1,3);   % [Hz]
+noise_est = nan(1,3);   % [mm]
+figure;
+for k = 1:3
+    p = polyfit(fc_test(tail), res_rms(tail,k)', 1);
+    noise_est(k) = p(2);
+    i_best = find(res_rms(:,k) <= p(2), 1);
+    if ~isempty(i_best)
+        best_fc(k) = fc_test(i_best);
+    end
+    subplot(3,1,k);
+    plot(fc_test, res_rms(:,k));
+    hold on;
+    plot([0 20], polyval(p, [0 20]), '--');
+    yline(p(2), ':');
+    ylabel('RMS residual (mm)');
+    xlabel('cut-off frequency (Hz)');
+    title(sprintf('%s residual analysis', axis_name{k}));
+    grid on;
+    hold off;
+end
+fprintf('residual analysis\n');
+fprintf('--------------------------------------\n');
+fprintf('suggested cut-off (Hz): x %.1f | y %.1f | z %.1f\n', best_fc);
+fprintf('noise estimate (mm):    x %.3f | y %.3f | z %.3f\n\n', noise_est);
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
 [b_high,a_high] = butter(2,Freq_high/(Sample_freq/2),"high");
 
 % create a lowpass for coordinate values
-x_lowpass = filtfilt(b_low,a_low,x_clean); 
-y_lowpass = filtfilt(b_low,a_low,y_clean); 
-z_lowpass = filtfilt(b_low,a_low,z_clean); 
+x_lowpass = filtfilt(b_low,a_low,x_clean);   % [mm]
+y_lowpass = filtfilt(b_low,a_low,y_clean);   % [mm]
+z_lowpass = filtfilt(b_low,a_low,z_clean);   % [mm]
 cord_lowpass = [x_lowpass, y_lowpass, z_lowpass];
 
 % create a highpass for coordinate values
-x_highpass = filtfilt (b_high,a_high,x_clean); 
-y_highpass = filtfilt (b_high,a_high,y_clean); 
-z_highpass = filtfilt (b_high,a_high,z_clean); 
+x_highpass = filtfilt (b_high,a_high,x_clean);   % [mm]
+y_highpass = filtfilt (b_high,a_high,y_clean);   % [mm]
+z_highpass = filtfilt (b_high,a_high,z_clean);   % [mm]
 
 
 % noise quantifying 
-axis_std = squeeze(std(marker_data, 0, 1, 'omitnan')); % find the standard deviation of the marker data
-axis_RMS = sqrt(mean(axis_std.^2, 2, 'omitnan')); % find the root mean squared of the std
+axis_std = squeeze(std(marker_data, 0, 1, 'omitnan')); % find the standard deviation of the marker data [mm]
+axis_RMS = sqrt(mean(axis_std.^2, 2, 'omitnan')); % find the root mean squared of the std [mm]
 
 fprintf('noise quantification\n');
 fprintf('--------------------------------------\n');
-fprintf('RMS of %d markers\n', size(axis_std,2));
+fprintf('RMS of %d markers (mm)\n', size(axis_std,2));
 fprintf('  x: %.3f | y: %.3f | z: %.3f\n', axis_RMS);
 
-jitter = std(cord_clean - cord_lowpass, 0, 1); % 1 x 3
-fprintf('flight jitter, std of residual about the %.1f Hz low-pass\n', Freq_low);
+jitter = std(cord_clean - cord_lowpass, 0, 1); % 1 x 3 [mm]
+fprintf('flight jitter, std of residual about the %.1f Hz low-pass (mm)\n', Freq_low);
 fprintf('  x: %.3f | y: %.3f | z: %.3f\n', jitter);
 
-spike_mask = isoutlier(cord_clean - movmedian(cord_clean,5), 'median', 'ThresholdFactor', 6); % N x 3 logical
-fprintf('spikes (>6 scaled MAD from 5-pt median): x: %d | y: %d | z: %d\n\n', sum(spike_mask,1));
+fprintf('spikes replaced (Hampel, samples): x: %d | y: %d | z: %d\n\n', sum(spikes,1));
+
+% Dropouts, noise and jitter for every take
+takes = {'Group 1 Take 1 Drone.csv', Take2, 'Group 1 Take 3 Drone.csv'};
+fprintf('dropouts, noise and jitter for each take\n');
+fprintf('--------------------------------------\n');
+for n = 1:numel(takes)
+    if ~isfile(takes{n})
+        fprintf('%s: file not found, skipped\n', takes{n});
+        continue
+    end
+    opts_n = detectImportOptions(takes{n}, "NumHeaderLines", 7);
+    table_n = readtable(takes{n}, opts_n);
+    pos_n = table_n{:,48:50};   % check these are the drone in every take
+    gone = any(isnan(pos_n), 2);
+    edges = diff([0; gone; 0]);
+    gap_n = find(edges == -1) - find(edges == 1);
+    longest = max([0; gap_n]);
+    filled = fillmissing(pos_n, 'linear', 'EndValues', 'nearest');
+    resid = filled - filtfilt(b_low, a_low, filled);
+    quiet = table_n{:,2} < 1 & ~gone;   % drone assumed still for first 1 s
+
+    fprintf('%s\n', takes{n});
+    fprintf('  missing %.2f %% | gaps %d | longest %.2f s\n', 100*mean(gone), numel(gap_n), longest/Sample_freq);
+    fprintf('  still noise (mm): %.3f %.3f %.3f\n', std(pos_n(quiet,:), 0, 1));
+    fprintf('  jitter (mm):      %.3f %.3f %.3f\n', std(resid(~gone,:), 0, 1));
+    if longest > Sample_freq
+        fprintf('  WARNING: gap over 1 s, filled values are not measurements\n');
+    end
+end
+fprintf('\n');
+
+% Gap-fill test: remove known chunks, refill them and compare with the truth
+gap_test = [12 30 60 120];   % 0.1, 0.25, 0.5 and 1 s at 120 Hz [samples]
+fill_method = {'linear', 'pchip', 'spline'};
+n_trials = 100;
+fill_rmse = zeros(numel(gap_test), numel(fill_method));   % [mm]
+rng(2);                      % repeatable gap positions
+for g = 1:numel(gap_test)
+    L = gap_test(g);
+    sq = zeros(1, numel(fill_method));
+    used = 0;
+    for n = 1:n_trials
+        s0 = randi([2, numel(time)-L]);
+        idx = s0:s0+L-1;
+        if any(Missing_Frame(s0-1:s0+L))
+            continue
+        end
+        holed = cord_clean;
+        holed(idx,:) = NaN;
+        for m = 1:numel(fill_method)
+            refilled = fillmissing(holed, fill_method{m});
+            d = refilled(idx,:) - cord_clean(idx,:);
+            sq(m) = sq(m) + mean(d(:).^2);
+        end
+        used = used + 1;
+    end
+    fill_rmse(g,:) = sqrt(sq/used);
+end
+fprintf('gap-fill RMSE (mm)\n');
+fprintf('%-10s %10s %10s %10s\n', 'gap (s)', fill_method{:});
+for g = 1:numel(gap_test)
+    fprintf('%-10.2f %10.3f %10.3f %10.3f\n', gap_test(g)/Sample_freq, fill_rmse(g,:));
+end
+fprintf('\n');
 
 % filter comparison
-freq_list = unique([3, Freq_low, 10]); % butter worth with 3, freq low and 10 hz cutoff freqs
+freq_list = unique([3, Freq_low, 10]); % butter worth with 3, freq low and 10 hz cutoff freqs [Hz]
 num_butterworth = numel(freq_list);
 Cuttoff = find(freq_list == Freq_low); 
 
-smooth_perams= 2*round(0.05*Sample_freq) + 1; % with sample freq of 120 create 13 samples 
+smooth_perams= 2*round(0.05*Sample_freq) + 1; % with sample freq of 120 create 13 samples [samples]
 
 sg_order = 3; % savitzky golay filter making it to the order of three(cubic)
-sg_frame = 2*round(0.10*Sample_freq) + 1; % calc the sg filter, at 120 hz it gives 25 frames
+sg_frame = 2*round(0.10*Sample_freq) + 1; % calc the sg filter, at 120 hz it gives 25 frames [samples]
 
-median_mov = 7; % sets the moving median to 7 samples 
+median_mov = 7; % sets the moving median to 7 samples [samples]
 
 Total_filt = num_butterworth + 3; % find the total num of filtering methods
 
@@ -192,16 +319,72 @@ fprintf('-----------------------------------------------------------------------
 fprintf('%-30s %10s %10s %18s %16s\n', 'method', 'RMSE (mm)', 'std (mm)', acc_label, spd_label);
 
 
-Velocity_origin = ddt(cord_clean);
-Acceleration_origin = ddt(Velocity_origin);
+Velocity_origin = ddt(cord_clean);   % [mm/s]
+Acceleration_origin = ddt(Velocity_origin);   % [mm/s^2]
 
-fprintf('%-30s %10s %10s %18.2f %16.3f\n', 'Unfiltered (gaps interpolated)', '-', '-', sqrt(mean(Acceleration_origin(:).^2)), max(sqrt(sum(Velocity_origin.^2,2))));
+fprintf('%-30s %10s %10s %18.2f %16.3f\n', 'Unfiltered (filled, despiked)', '-', '-', sqrt(mean(Acceleration_origin(:).^2)), max(sqrt(sum(Velocity_origin.^2,2))));
 
 for k = 1:Total_filt
     R = cord_clean - data_filt{k};
     V = ddt(data_filt{k});  
     A = ddt(V);
     fprintf('%-34s %10.3f %10.3f %18.2f %16.3f\n', method_name{k}, sqrt(mean(R(:).^2))*to_mm, std(R(:))*to_mm, sqrt(mean(A(:).^2)), max(sqrt(sum(V.^2,2))));
+end
+
+% Score each filter against a known path (error measured from the truth)
+still = time < 1 & ~Missing_Frame;
+drone_noise = std(cord_clean(still,:), 0, 1);   % drone assumed still here [mm]
+if sum(still) < 30
+    drone_noise = axis_RMS';   % fall back to the static platform markers
+end
+
+% Made-up flight: take-off, cruise, slow descent, drop (minimum-jerk steps).
+% The ranking depends on how fast this path moves, so state it as an assumption.
+t_sim = (0:dt:28)';   % [s]
+wp_t = [0 1 3 16 22 22.9 28];          % waypoint times (s)
+wp = [    0    0    0                  % waypoint x, y, z (mm)
+          0    0    0
+       -200  750  100
+      -1200 1200 2200
+      -1200  990 2200
+      -1200  550 2200
+      -1200  550 2200];
+truth = repmat(wp(1,:), numel(t_sim), 1);
+for j = 1:numel(wp_t)-1
+    in = t_sim >= wp_t(j) & t_sim <= wp_t(j+1);
+    s = (t_sim(in) - wp_t(j)) / (wp_t(j+1) - wp_t(j));
+    s = 10*s.^3 - 15*s.^4 + 6*s.^5;
+    truth(in,:) = wp(j,:) + s.*(wp(j+1,:) - wp(j,:));
+end
+flying = t_sim >= 1 & t_sim <= 22;
+wobble = 15*sin(2*pi*1*t_sim) + 3*sin(2*pi*3*t_sim);   % hover corrections
+truth = truth + flying.*wobble;
+
+rng(1);                                % repeatable noise
+noisy = truth + randn(size(truth)).*drone_noise;
+
+% Same filters and settings as above, in the same order as method_name
+filt_fun = cell(1, Total_filt);
+for k = 1:num_butterworth
+    [b_k,a_k] = butter(2, freq_list(k)/(Sample_freq/2), 'low');
+    filt_fun{k} = @(P) filtfilt(b_k, a_k, P);
+end
+filt_fun{num_butterworth+1} = @(P) movmean(P, smooth_perams);
+filt_fun{num_butterworth+2} = @(P) sgolayfilt(P, sg_order, sg_frame);
+filt_fun{num_butterworth+3} = @(P) movmedian(P, median_mov);
+
+vel_truth = ddt(truth);
+E = noisy - truth;
+EV = ddt(noisy) - vel_truth;
+fprintf('\nfilter scores against a known path\n');
+fprintf('noise added (mm): %.3f %.3f %.3f\n', drone_noise);
+fprintf('%-34s %14s %18s\n', 'method', 'pos RMSE (mm)', 'vel RMSE (mm/s)');
+fprintf('%-34s %14.4f %18.2f\n', 'Unfiltered', sqrt(mean(E(:).^2)), sqrt(mean(EV(:).^2)));
+for k = 1:Total_filt
+    out = filt_fun{k}(noisy);
+    E = out - truth;
+    EV = ddt(out) - vel_truth;
+    fprintf('%-34s %14.4f %18.2f\n', method_name{k}, sqrt(mean(E(:).^2)), sqrt(mean(EV(:).^2)));
 end
 
 % Select the Butterworth low-pass filter with a 6 Hz cutoff
@@ -249,15 +432,17 @@ subplot(2,1,2);
     hold off;
     
 % Power spectrum: frequency analysis
+% Blackman-Harris window keeps low-frequency leakage from hiding the filtering
+win = blackmanharris(floor(numel(time)/4.5));
 figure;
 for k = 1:3
     subplot(3,1,k);
 
     % Calculate the power spectrum of the cleaned raw data
-    [Pxx_raw, f_hz] = pwelch(detrend(cord_clean(:,k)), [], [], [], Sample_freq);
+    [Pxx_raw, f_hz] = pwelch(detrend(cord_clean(:,k)), win, [], [], Sample_freq);
 
     % Calculate the power spectrum of the filtered data
-    Pxx_lp = pwelch(detrend(selected_data(:,k)), [], [], [], Sample_freq);
+    Pxx_lp = pwelch(detrend(selected_data(:,k)), win, [], [], Sample_freq);
 
     % Plot the raw signal power spectrum
     semilogy(f_hz, Pxx_raw, 'Color',[0.6 0.6 0.6], 'LineWidth',2);
@@ -279,27 +464,25 @@ for k = 1:3
         legend('raw', method_name{iSel},sprintf('high-pass fc %g Hz', Freq_high), sprintf('low-pass fc %g Hz', Freq_low), 'Location','northeast');
     end
 
-    if k == 3
-        xlabel('frequency (Hz)');
-    end
+    xlabel('frequency (Hz)');
     grid on;
     hold off;
 end
 
 % Finding the landing point from the filtered trajectory
-landingPoint = [x_lowpass(end), y_lowpass(end), z_lowpass(end)];
+landingPoint = [x_lowpass(end), y_lowpass(end), z_lowpass(end)];   % [mm]
 
 % Finding the distance from the platform centroid
-landingErrorVec = landingPoint - PlatformCentroid;
+landingErrorVec = landingPoint - PlatformCentroid;   % [mm]
 
 % Total landing distance in 3D
-landingError = norm(landingErrorVec);
+landingError = norm(landingErrorVec);   % [mm]
 
 % Displaying the landing results
 fprintf('\nLANDING RESULTS\n');
 fprintf('---------------\n');
-fprintf('Landing Point: x = %.2f, y =  %.2f, Z =  %.2f\n', landingPoint(1), landingPoint(2), landingPoint(3));
-fprintf('Platform Centre: x =  %.2f, y =  %.2f, z = %.2f\n', PlatformCentroid(1), PlatformCentroid(2), PlatformCentroid(3)); 
+fprintf('Landing Point (mm): x = %.2f, y =  %.2f, Z =  %.2f\n', landingPoint(1), landingPoint(2), landingPoint(3));
+fprintf('Platform Centre (mm): x =  %.2f, y =  %.2f, z = %.2f\n', PlatformCentroid(1), PlatformCentroid(2), PlatformCentroid(3)); 
 
 % Displaying 3D landing error
 fprintf('Error in x: %.2f mm\n', landingErrorVec(1));
@@ -312,9 +495,9 @@ fprintf('3D landing error: %.2f mm\n', landingError);
 %% Task 1 continued for Pitch and Yaw
 
 % Rough estimation of flight-path yaw and pitch from filtered data,
-x_velocity_fp = gradient(selected_data(:,1), dt); % horizontal width axis
-y_velocity_fp = gradient(selected_data(:,2), dt); % vertical axis
-z_velocity_fp = gradient(selected_data(:,3), dt); % horizontal depth axis
+x_velocity_fp = gradient(selected_data(:,1), dt); % horizontal width axis [mm/s]
+y_velocity_fp = gradient(selected_data(:,2), dt); % vertical axis [mm/s]
+z_velocity_fp = gradient(selected_data(:,3), dt); % horizontal depth axis [mm/s]
 
 fprintf('\nVELOCITY CHECK\n');
 fprintf('--------------\n');
@@ -328,14 +511,14 @@ fprintf('Mean |Z Velocity|: %.2f mm/s\n', ...
 
 
 % Estimating Yaw = direction of travel in the horizontal x-z plane
-yaw_est = atan2d(z_velocity_fp, x_velocity_fp);
+yaw_est = atan2d(z_velocity_fp, x_velocity_fp);   % [deg]
 
 % Estimating Pitch = climb / descent angle relative to horizontal x-z plane
-pitch_est = atan2d(y_velocity_fp, hypot(x_velocity_fp, z_velocity_fp));
+pitch_est = atan2d(y_velocity_fp, hypot(x_velocity_fp, z_velocity_fp));   % [deg]
 
 % Estimating total yaw change.
-yaw_step = mod(diff(yaw_est) + 180, 360) - 180;
-totalYawTurn = sum(abs(yaw_step), 'omitnan');
+yaw_step = mod(diff(yaw_est) + 180, 360) - 180;   % [deg]
+totalYawTurn = sum(abs(yaw_step), 'omitnan');   % [deg]
 
 % Simple readout summary of orientation results
 fprintf('\nROUGH FLIGHT-PATH ORIENTATION\n');
@@ -365,11 +548,11 @@ uitable(fig, 'Data', orientationSummary, 'Units', 'normalized', 'Position', [0 0
 % Roll cannot be determined from a single marker point on the drone. 
 % A zero value is used to demonstrate method.
 
-roll_est = 0;
+roll_est = 0;   % [deg]
 
 % Body frame velocity matrix
 
-V_body = zeros(length(yaw_est),3);
+V_body = zeros(length(yaw_est),3);   % [mm/s]
 
 % Applying the 6-DOF transform framework at each time step, and converting
 % the global fram velocities into body-frame velocities.
@@ -427,28 +610,28 @@ fprintf('Lateral Velocity SD: %.2f mm/s\n', std(V_body(:,2),'omitnan'));
 % Use the selected filter for Task 3
 selected_data = data_filt{iSel};
 
-x_velocity = gradient(selected_data(:,1), dt);
-y_velocity = gradient(selected_data(:,2), dt);
-z_velocity = gradient(selected_data(:,3), dt);
+x_velocity = gradient(selected_data(:,1), dt);   % [mm/s]
+y_velocity = gradient(selected_data(:,2), dt);   % [mm/s]
+z_velocity = gradient(selected_data(:,3), dt);   % [mm/s]
 
 % Find the acceleration for each coordinate
-x_acceleration = gradient(x_velocity, dt);
-y_acceleration = gradient(y_velocity, dt);
-z_acceleration = gradient(z_velocity, dt);
+x_acceleration = gradient(x_velocity, dt);   % [mm/s^2]
+y_acceleration = gradient(y_velocity, dt);   % [mm/s^2]
+z_acceleration = gradient(z_velocity, dt);   % [mm/s^2]
 
 % display the summery of each section motion
 fprintf('\nMOTION SUMMARY (X, Y, Z)\n');
 fprintf('--------------------------------------\n');
 
-fprintf('Start position:       %.2f, %.2f, %.2f\n', x_lowpass(1), y_lowpass(1), z_lowpass(1));
+fprintf('Start position (mm):        %.2f, %.2f, %.2f\n', x_lowpass(1), y_lowpass(1), z_lowpass(1));
 
-fprintf('Maximum position:     %.2f, %.2f, %.2f\n',  max(x_lowpass), max(y_lowpass), max(z_lowpass));
+fprintf('Maximum position (mm):      %.2f, %.2f, %.2f\n',  max(x_lowpass), max(y_lowpass), max(z_lowpass));
 
-fprintf('Range of position:    %.2f, %.2f, %.2f\n', max(x_lowpass)-min(x_lowpass),  max(y_lowpass)-min(y_lowpass), max(z_lowpass)-min(z_lowpass));
+fprintf('Range of position (mm):     %.2f, %.2f, %.2f\n', max(x_lowpass)-min(x_lowpass),  max(y_lowpass)-min(y_lowpass), max(z_lowpass)-min(z_lowpass));
 
-fprintf('Max velocity:         %.2f, %.2f, %.2f\n',  max(abs(x_velocity)),  max(abs(y_velocity)), max(abs(z_velocity)));
+fprintf('Max velocity (mm/s):        %.2f, %.2f, %.2f\n',  max(abs(x_velocity)),  max(abs(y_velocity)), max(abs(z_velocity)));
 
-fprintf('Max acceleration:     %.2f, %.2f, %.2f\n',  max(abs(x_acceleration)),  max(abs(y_acceleration)), max(abs(z_acceleration)));
+fprintf('Max acceleration (mm/s^2):  %.2f, %.2f, %.2f\n',  max(abs(x_acceleration)),  max(abs(y_acceleration)), max(abs(z_acceleration)));
 
 % Coordinate against time
 figure();
@@ -456,8 +639,8 @@ subplot(3,1,1);
     plot(time,x_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
     hold on;
     plot(time,x_lowpass);
-    ylabel('x position');
-    xlabel('time');
+    ylabel('x position (mm)');
+    xlabel('time (s)');
     title('x compaired with time');
     legend('raw x','low-pass x');
     grid on;
@@ -467,8 +650,8 @@ subplot(3,1,2);
     plot(time,z_clean,'Color',[0.7 0.7 0.7],'LineWidth',3);
     hold on;
     plot(time,z_lowpass);
-    ylabel('z position');
-    xlabel('time');
+    ylabel('z position (mm)');
+    xlabel('time (s)');
     title('z compaired with time');
     legend('raw z','low-pass z');
     grid on; 
@@ -478,8 +661,8 @@ subplot(3,1,3);
     plot(time,y_clean,'Color',[0.7 0.7 0.7],'LineWidth',3); 
     hold on;
     plot(time,y_lowpass);
-    ylabel('y position');
-    xlabel('time');
+    ylabel('y position (mm)');
+    xlabel('time (s)');
     title('y compaired with time');
     legend('raw y','low-pass y');
     grid on;
@@ -489,9 +672,9 @@ subplot(3,1,3);
 figure;
 plot3(x_lowpass,z_lowpass,y_lowpass);
     grid on;
-    xlabel('x');
-    ylabel('z');
-    zlabel('y');
+    xlabel('x (mm)');
+    ylabel('z (mm)');
+    zlabel('y (mm)');
     hold on;
     scatter3(x_lowpass(1), z_lowpass(1), y_lowpass(1), 80, 'g', 'filled');
     scatter3(x_lowpass(end), z_lowpass(end), y_lowpass(end), 80, 'r', 'filled');
@@ -505,20 +688,22 @@ figure();
 subplot(3,1,1);
     plot(time, x_velocity, 'LineWidth', 1.2);
     title('X Velocity vs Time');
-    ylabel('X Velocity');
+    ylabel('X Velocity (mm/s)');
+    xlabel('Time (s)');
     grid on;
 
 subplot(3,1,2);
     plot(time, y_velocity, 'LineWidth', 1.2);
     title('Y Velocity vs Time');
-    ylabel('Y Velocity');
+    ylabel('Y Velocity (mm/s)');
+    xlabel('Time (s)');
     grid on;
 
 subplot(3,1,3);
     plot(time, z_velocity, 'LineWidth', 1.2);
     title('Z Velocity vs Time');
     xlabel('Time (s)');
-    ylabel('Z Velocity');
+    ylabel('Z Velocity (mm/s)');
     grid on;
 
 %Acceleration Time Plots
@@ -526,99 +711,101 @@ figure();
 subplot(3,1,1);
     plot(time, x_acceleration, 'LineWidth', 1.2);
     title('X Acceleration vs Time');
-    ylabel('X Acceleration');
+    ylabel('X Acceleration (mm/s^2)');
+    xlabel('Time (s)');
     grid on;
 
 subplot(3,1,2);
     plot(time, y_acceleration, 'LineWidth', 1.2);
     title('Y Acceleration vs Time');
-    ylabel('Y Acceleration');
+    ylabel('Y Acceleration (mm/s^2)');
+    xlabel('Time (s)');
     grid on;
 
 subplot(3,1,3);
     plot(time, z_acceleration, 'LineWidth', 1.2);
     title('Z Acceleration vs Time');
     xlabel('Time (s)');
-    ylabel('Z Acceleration');
+    ylabel('Z Acceleration (mm/s^2)');
     grid on;
 
 % Compare original to low-pass measurements to calculate the error
-error_x = x_clean - x_lowpass;
-error_y = y_clean - y_lowpass;
-error_z = z_clean - z_lowpass;
+error_x = x_clean - x_lowpass;   % [mm]
+error_y = y_clean - y_lowpass;   % [mm]
+error_z = z_clean - z_lowpass;   % [mm]
 
 % Calculate rmse for each coordinate
-RMSE_x = sqrt(mean(error_x.^2));
-RMSE_y = sqrt(mean(error_y.^2));
-RMSE_z = sqrt(mean(error_z.^2));
+RMSE_x = sqrt(mean(error_x.^2));   % [mm]
+RMSE_y = sqrt(mean(error_y.^2));   % [mm]
+RMSE_z = sqrt(mean(error_z.^2));   % [mm]
 
 % Calculate standard deviation of errors
-STD_x = std(error_x);
-STD_y = std(error_y);
-STD_z = std(error_z);
+STD_x = std(error_x);   % [mm]
+STD_y = std(error_y);   % [mm]
+STD_z = std(error_z);   % [mm]
 
 % Calculate total 3D position error at each sample
-error_3D = sqrt(error_x.^2 + error_y.^2 + error_z.^2);
+error_3D = sqrt(error_x.^2 + error_y.^2 + error_z.^2);   % [mm]
 
 % Calculate overall 3D RMSE
-RMSE_3D = sqrt(mean(error_3D.^2));
+RMSE_3D = sqrt(mean(error_3D.^2));   % [mm]
 
 % Calculate standard deviation of 3D error
-STD_3D = std(error_3D);
+STD_3D = std(error_3D);   % [mm]
 
 % Display Error Distribution Metrics
 fprintf('\nERROR DISTRIBUTION METRICS\n');
 fprintf('--------------------------------------\n');
 
-fprintf('X RMSE: %.4f | X STD: %.4f\n', RMSE_x, STD_x);
-fprintf('Y RMSE: %.4f | Y STD: %.4f\n', RMSE_y, STD_y);
-fprintf('Z RMSE: %.4f | Z STD: %.4f\n', RMSE_z, STD_z);
+fprintf('X RMSE: %.4f mm | X STD: %.4f mm\n', RMSE_x, STD_x);
+fprintf('Y RMSE: %.4f mm | Y STD: %.4f mm\n', RMSE_y, STD_y);
+fprintf('Z RMSE: %.4f mm | Z STD: %.4f mm\n', RMSE_z, STD_z);
 
 fprintf('\n3D ERROR METRICS\n');
 fprintf('--------------------------------------\n');
 
-fprintf('3D RMSE: %.4f\n', RMSE_3D);
-fprintf('3D Standard Deviation: %.4f\n', STD_3D);
+fprintf('3D RMSE: %.4f mm\n', RMSE_3D);
+fprintf('3D Standard Deviation: %.4f mm\n', STD_3D);
 
 %Error Distribution Histograms
 figure();
 subplot(3,1,1);
     histogram(error_x, 30);
     title('X Position Error Distribution');
-    xlabel('X Error');
-    ylabel('Frequency');
+    xlabel('X Error (mm)');
+    ylabel('Frequency (samples)');
     grid on;
 
 subplot(3,1,2);
     histogram(error_y, 30);
     title('Y Position Error Distribution');
-    xlabel('Y Error');
-    ylabel('Frequency');
+    xlabel('Y Error (mm)');
+    ylabel('Frequency (samples)');
     grid on;
     
 subplot(3,1,3);
     histogram(error_z, 30);
     title('Z Position Error Distribution');
-    xlabel('Z Error');
-    ylabel('Frequency');
+    xlabel('Z Error (mm)');
+    ylabel('Frequency (samples)');
     grid on;
 
 %Combined 3D Error Distribution
 figure();
     histogram(error_3D, 30);
     title('Combined 3D Position Error Distribution');
-    xlabel('3D Position Error');
-    ylabel('Frequency');
+    xlabel('3D Position Error (mm)');
+    ylabel('Frequency (samples)');
     grid on;
 
 
 %% Task 4: Kinematic Modeling
 
 %Puts position data into a N x 3 matrix (N = number of rows)
-P=[x_lowpass,y_lowpass,z_lowpass];
+P=[x_lowpass,y_lowpass,z_lowpass];   % [mm]
 Ps = P;
-V=zeros(size(Ps));
-A=zeros(size(Ps));
+V=zeros(size(Ps));   % [mm/s]
+A=zeros(size(Ps));   % [mm/s^2]
 %Finds the derivative of position to find velocity, 
 %then the derivative of velocity to find acceleration.
 %for j=1: X, j=2: Y and j=3: Z  
@@ -639,8 +826,8 @@ Az = A(:,3);
 N = length(time);
 % zeros function creates a matrix N rows deep and 3 columns wide of 0s
 % This is purely for pre-allocating 
-P_pred = zeros(N,3);
-V_pred = zeros(N,3);
+P_pred = zeros(N,3);   % [mm]
+V_pred = zeros(N,3);   % [mm/s]
 P_pred(1,:)=Ps(1,:);
 V_pred(1,:)=V(1,:);
 % Predict the next sample
@@ -660,49 +847,49 @@ Vy_fp = gradient(P_pred(:,2), dt); % vertical axis
 Vz_fp = gradient(P_pred(:,3), dt); % horizontal depth axis
 
 % Estimating Yaw = direction of travel in the horizontal x-z plane
-yaw_pred = atan2d(Vz_fp, Vx_fp);
+yaw_pred = atan2d(Vz_fp, Vx_fp);   % [deg]
 
 % Estimating Pitch = climb / descent angle relative to horizontal x-z plane
-pitch_pred = atan2d(Vy_fp, hypot(Vx_fp, Vz_fp));
+pitch_pred = atan2d(Vy_fp, hypot(Vx_fp, Vz_fp));   % [deg]
 
 % Calculate prediction error
-Error_P = P_experiment(2:end,:) - P_pred(2:end,:);
-Error_V = V(2:end,:) - V_pred(2:end,:);
-Error_Y = yaw_est-yaw_pred;
-Error_Pit = pitch_est-pitch_pred;
+Error_P = P_experiment(2:end,:) - P_pred(2:end,:);   % [mm]
+Error_V = V(2:end,:) - V_pred(2:end,:);   % [mm/s]
+Error_Y = yaw_est-yaw_pred;   % [deg]
+Error_Pit = pitch_est-pitch_pred;   % [deg]
 
 % RMSE for each axis
-RMSE_X = sqrt(mean(Error_P(:,1).^2));
-RMSE_Y = sqrt(mean(Error_P(:,2).^2));
-RMSE_Z = sqrt(mean(Error_P(:,3).^2));
+RMSE_X = sqrt(mean(Error_P(:,1).^2));   % [mm]
+RMSE_Y = sqrt(mean(Error_P(:,2).^2));   % [mm]
+RMSE_Z = sqrt(mean(Error_P(:,3).^2));   % [mm]
 % RMSE for yaw and pitch
-RMSE_Yaw = sqrt(mean(Error_Y(:,1).^2));
-RMSE_Pit = sqrt(mean(Error_Pit(:,1).^2));
+RMSE_Yaw = sqrt(mean(Error_Y(:,1).^2));   % [deg]
+RMSE_Pit = sqrt(mean(Error_Pit(:,1).^2));   % [deg]
 
 % RMSE for each velocity
 
-RMSE_VX = sqrt(mean(Error_V(:,1).^2));
-RMSE_VY = sqrt(mean(Error_V(:,2).^2));
-RMSE_VZ = sqrt(mean(Error_V(:,3).^2));
+RMSE_VX = sqrt(mean(Error_V(:,1).^2));   % [mm/s]
+RMSE_VY = sqrt(mean(Error_V(:,2).^2));   % [mm/s]
+RMSE_VZ = sqrt(mean(Error_V(:,3).^2));   % [mm/s]
 
 % Overall 3D position RMSE
-RMSE_3DP = sqrt(mean(sum(Error_P.^2,2)));
+RMSE_3DP = sqrt(mean(sum(Error_P.^2,2)));   % [mm]
 % Overall 3D velocity RMSE
-RMSE_3DV = sqrt(mean(sum(Error_V.^2,2)));
+RMSE_3DV = sqrt(mean(sum(Error_V.^2,2)));   % [mm/s]
 
 % RMSE displayed
 fprintf('\nKinematic ERROR METRICS\n');
 fprintf('--------------------------------------\n');
-fprintf('RMSE X = %.4f\n', RMSE_X);
-fprintf('RMSE Y = %.4f\n', RMSE_Y);
-fprintf('RMSE Z = %.4f\n', RMSE_Z);
-fprintf('Overall 3DP RMSE = %.4f\n', RMSE_3DP);
-fprintf('RMSE VX = %.1f\n', RMSE_VX);
-fprintf('RMSE VY = %.1f\n', RMSE_VY);
-fprintf('RMSE VZ = %.1f\n', RMSE_VZ);
-fprintf('Overall 3DV RMSE = %.1f\n', RMSE_3DV);
-fprintf('RMSE Yaw = %.3f\n', RMSE_Yaw);
-fprintf('RMSE Pitch = %.3f\n', RMSE_Pit)
+fprintf('RMSE X = %.4f mm\n', RMSE_X);
+fprintf('RMSE Y = %.4f mm\n', RMSE_Y);
+fprintf('RMSE Z = %.4f mm\n', RMSE_Z);
+fprintf('Overall 3DP RMSE = %.4f mm\n', RMSE_3DP);
+fprintf('RMSE VX = %.1f mm/s\n', RMSE_VX);
+fprintf('RMSE VY = %.1f mm/s\n', RMSE_VY);
+fprintf('RMSE VZ = %.1f mm/s\n', RMSE_VZ);
+fprintf('Overall 3DV RMSE = %.1f mm/s\n', RMSE_3DV);
+fprintf('RMSE Yaw = %.3f deg\n', RMSE_Yaw);
+fprintf('RMSE Pitch = %.3f deg\n', RMSE_Pit)
 % Comparison of experimental and kinematic predicted data
 % Position subplots
 figure;
@@ -711,6 +898,7 @@ figure;
         hold on;
         plot(time, P_pred(:,1),'r--','LineWidth',1.5);
         ylabel('X Position (mm)');
+        xlabel('Time (s)');
         legend('Experiment','Kinematic','Location','eastoutside');
         title('X Position');
         grid on;
@@ -720,6 +908,7 @@ figure;
         hold on;
         plot(time, P_pred(:,2),'r--','LineWidth',1.5);
         ylabel('Y Position (mm)');
+        xlabel('Time (s)');
         legend('Experiment','Kinematic','Location','eastoutside');
         title('Y Position');
         grid on;
@@ -740,6 +929,7 @@ figure;
         hold on;
         plot(time, V_pred(:,1),'r--','LineWidth',1.2);
         ylabel('X Velocity (mm/s)');
+        xlabel('Time (s)');
         legend('Experiment','Kinematic','Location','eastoutside');
         title('X Velocity');
         grid on;
@@ -748,6 +938,7 @@ figure;
         hold on;
         plot(time, V_pred(:,2),'r--','LineWidth',1.2);
         ylabel('Y Velocity (mm/s)');
+        xlabel('Time (s)');
         legend('Experiment','Kinematic','Location','eastoutside');
         title('Y Velocity');
         grid on;
@@ -756,6 +947,7 @@ figure;
         hold on;
         plot(time, V_pred(:,3),'r--','LineWidth',1.2);
         ylabel('Z Velocity (mm/s)');
+        xlabel('Time (s)');
         legend('Experiment','Kinematic','Location','eastoutside');
         title('Z Velocity');
         grid on;
@@ -766,6 +958,7 @@ figure;
         hold on;
         plot(time,yaw_pred,'r--','LineWidth',1.2);
         ylabel('Yaw Angle (deg)');
+        xlabel('Time (s)');
         legend('Estimated','Kinematic','Location','eastoutside');
         title('Yaw Angle');
         grid on;
@@ -774,6 +967,7 @@ figure;
             hold on;
             plot(time,pitch_pred,'r--','LineWidth',1.2);
             ylabel('Pitch Angle (deg)');
+            xlabel('Time (s)');
             legend('Estimated','Kinematic','Location','eastoutside');
             title('Pitch Angle');
             grid on;
