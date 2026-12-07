@@ -320,34 +320,6 @@ end
 
 sgtitle('Drone (solid) and platform (dashed): position and orientation');
 
-% Local functions
-function [Platform_Position,Platform_Orientation,Platform_Velocity] = platform_pose(P,Current_Time)
-    % Calculate platform position, orientation and velocity
-    % using sinusoidal motion about the resting position
-    Angular_Frequency = 2*pi*P.Freq;
-    % Platform position
-    Platform_Position = P.Center + P.Axis_Amp.* sin(Angular_Frequency*Current_Time+P.Phase(1:3));
-    % Platform velocity
-    Platform_Velocity = P.Axis_Amp.*Angular_Frequency.* cos(Angular_Frequency*Current_Time+P.Phase(1:3));
-    % Platform orientation
-    Platform_Orientation = P.Rotational_Amp.* sin(Angular_Frequency*Current_Time+P.Phase(4:6));
-
-end
-function Rotation_Matrix = rot_mat(Angles)
-    % Rotation matrix for angles:
-    % Angles = [rotation about x, rotation about y, rotation about z]
-    % Rotation sequence: R = Rz * Rx * Ry
-    Cos_X = cos(Angles(1));
-    Sin_X = sin(Angles(1));
-    Cos_Y = cos(Angles(2));
-    Sin_Y = sin(Angles(2));
-    Cos_Z = cos(Angles(3));
-    Sin_Z = sin(Angles(3));
-    Rotation_X = [ 1 0 0; 0 Cos_X -Sin_X; 0 Sin_X Cos_X];
-    Rotation_Y = [Cos_Y 0 Sin_Y;0 1 0;-Sin_Y 0 Cos_Y];
-    Rotation_Z = [ Cos_Z -Sin_Z 0;Sin_Z Cos_Z 0;0 0 1];
-    Rotation_Matrix = Rotation_Z*Rotation_X*Rotation_Y;
-end
 
 %% task 2
 %2. Investigation of Landing Performance: Use the simulation to investigate how changes in
@@ -357,48 +329,15 @@ end
 %systematic simulation study and identify the effect of these parameters on landing
 %performance.
 
-%% Task 2 - Investigation of Landing Performance
-% Parametric study built on the Task 1 simulation. The Task 1 loop is wrapped
-% in run_landing() (logic unchanged, plotting removed) and called repeatedly
-% while parameters are varied.
-%   Part A: one-at-a-time sweeps of 11 parameters
-%   Part B: two 2-D interaction sweeps
-%   Part C: example trajectories
+% Baseline = the Task 1 parameters defined above (P is not modified below)
+P0 = P;
 
-
-
-
-%% Baseline parameters (identical to Task 1)
-P0.Center = [0 0.40 0];
-P0.Drone_on_Platform = 0.02;
-P0.Freq = 0.4;
-P0.Axis_Amp = [0.02 0.03 0.02];
-P0.Rotational_Amp = deg2rad([4 3 4]);
-P0.Phase = [0 pi/3 pi/2 0 pi/4 pi/5];
-P0.Drone_Start_Position = [1.5 1.2 0.8];
-P0.Drone_Start_Orientation = deg2rad([0 60 0]);
-P0.Velocity_Time_Const = 0.25;
-P0.Attitude_Time_Const = 0.1;
-P0.Yaw_Gain = 1;
-P0.Max_Yaw_Rate = deg2rad(45);
-P0.Approuch_Velocety = 1.5;
-P0.Approuch_SpeedLim = 0.6;
-P0.Altitude = 2;
-P0.Landing_Area_error = 0.05;
-P0.Settle_Time = 0.5;
-P0.Descent_Gain = 1.5;
-P0.Descent_SpeedLim = 0.3;
-P0.Hight_Aim = -0.05;
-P0.Landed = 0.02;
-P0.Platform_Width_Half = 0.15;
-P0.Drone_Size_Half = 0.065;
-
-%% Success criteria (state these in your report; change if your brief differs)
+% Success criteria (state these in your report; change if your brief differs)
 Pos_Limit = P0.Platform_Width_Half - P0.Drone_Size_Half; % drone footprint stays on deck [m]
 Ori_Limit = 10;                                          % max drone-deck angle [deg]
 
 R0 = run_landing(P0,dt,Sim_Max);
-fprintf('Baseline: landed=%d, t=%.2f s, pos err=%.1f mm, orientation err=%.2f deg, rel. speed=%.3f m/s\n', ...
+fprintf('\nTask 2 baseline: landed=%d, t=%.2f s, pos err=%.1f mm, orientation err=%.2f deg, rel. speed=%.3f m/s\n', ...
     R0.landed,R0.tLand,1000*R0.posErr,R0.oriErr,R0.relSpeed);
 
 %% Part A - one-at-a-time sweeps
@@ -420,8 +359,8 @@ for s = 1:nS
     res(s).pos = nan(1,n); res(s).ori = res(s).pos; res(s).tLand = res(s).pos;
     res(s).vrel = res(s).pos; res(s).ok = false(1,n); res(s).landed = false(1,n);
     for i = 1:n
-        P = apply_param(P0, sw(s).name, v(i));
-        R = run_landing(P,dt,Sim_Max);
+        P_run = apply_param(P0, sw(s).name, v(i));
+        R = run_landing(P_run,dt,Sim_Max);
         ok = R.landed && R.posErr <= Pos_Limit && R.oriErr <= Ori_Limit;
         res(s).pos(i) = 1000*R.posErr; res(s).ori(i) = R.oriErr;
         res(s).tLand(i) = R.tLand;     res(s).vrel(i) = R.relSpeed;
@@ -468,161 +407,42 @@ plot2d(M2,'Platform translation amp. x','Platform rotation amp. x','Platform tra
 %% Part C - example trajectories (approach speed)
 figure('Name','Trajectories'); hold on; grid on;
 for v = [0.2 0.6 1.0 1.4]
-    [~,L] = run_landing(apply_param(P0,'ApproachSpeed',v),dt,Sim_Max);
-    plot3(L.Drone_Position(:,1),L.Drone_Position(:,3),L.Drone_Position(:,2),'DisplayName',sprintf('v_{app}=%.1f',v));
+    [~,Ltraj] = run_landing(apply_param(P0,'ApproachSpeed',v),dt,Sim_Max);
+    plot3(Ltraj.Drone_Position(:,1),Ltraj.Drone_Position(:,3),Ltraj.Drone_Position(:,2),'DisplayName',sprintf('v_{app}=%.1f',v));
 end
 plot3(P0.Center(1),P0.Center(3),P0.Center(2),'ks','MarkerFaceColor','k','DisplayName','platform');
 xlabel('x (m)'); ylabel('z (m)'); zlabel('y (m)'); view(35,25); legend; title('Trajectories vs approach speed');
 saveas(gcf,'task2_trajectories.png');
 
-%% ---------------- local functions ----------------
-function s = mk(name,vals,label)
-    s = struct('name',name,'vals',vals,'label',label);
-end
-
-function P = apply_param(P,name,v)
-    switch name
-        case 'StartX',         P.Drone_Start_Position(1) = v;
-        case 'StartHeight',    P.Drone_Start_Position(2) = v;
-        case 'StartZ',         P.Drone_Start_Position(3) = v;
-        case 'StartYaw',       P.Drone_Start_Orientation(2) = deg2rad(v);
-        case 'ApproachSpeed',  P.Approuch_SpeedLim = v;
-        case 'DescentSpeed',   P.Descent_SpeedLim = v;
-        case 'SettleTime',     P.Settle_Time = v;
-        case 'AreaTol',        P.Landing_Area_error = v;
-        case 'PlatTransScale', P.Axis_Amp = P.Axis_Amp*v;
-        case 'PlatRotScale',   P.Rotational_Amp = P.Rotational_Amp*v;
-        case 'PlatFreq',       P.Freq = v;
-        otherwise, error('Unknown parameter %s',name);
-    end
-end
-
-function M = sweep2d(P0,n1,v1,n2,v2,dt,Sim_Max,Pos_Limit,Ori_Limit)
-    M.v1 = v1; M.v2 = v2;
-    M.pos = nan(numel(v2),numel(v1)); M.ori = M.pos; M.tLand = M.pos; M.ok = M.pos;
-    for i = 1:numel(v2)
-        for j = 1:numel(v1)
-            P = apply_param(apply_param(P0,n1,v1(j)),n2,v2(i));
-            R = run_landing(P,dt,Sim_Max);
-            M.pos(i,j) = 1000*R.posErr; M.ori(i,j) = R.oriErr; M.tLand(i,j) = R.tLand;
-            M.ok(i,j) = R.landed && R.posErr <= Pos_Limit && R.oriErr <= Ori_Limit;
-        end
-    end
-end
-
-function plot2d(M,l1,l2,ttl)
-    figure('Name',ttl,'Position',[80 80 1300 400]);
-    subplot(1,4,1); h = imagesc(M.v1,M.v2,M.pos); set(h,'AlphaData',~isnan(M.pos)); axis xy; colorbar; title('Position error [mm]');
-    subplot(1,4,2); h = imagesc(M.v1,M.v2,M.ori); set(h,'AlphaData',~isnan(M.ori)); axis xy; colorbar; title('Orientation error [deg]');
-    subplot(1,4,3); h = imagesc(M.v1,M.v2,M.tLand); set(h,'AlphaData',~isnan(M.tLand)); axis xy; colorbar; title('Time to land [s]');
-    subplot(1,4,4); imagesc(M.v1,M.v2,M.ok); axis xy; colormap(gca,[0.8 0.2 0.2; 0.2 0.7 0.3]); title('Success (green) / fail (red)');
-    for k = 1:4, subplot(1,4,k); xlabel(l1); ylabel(l2); end
-    sgtitle(ttl); saveas(gcf,['task2_2D_' strrep(ttl,' ','_') '.png']);
-end
-
-function [R,L] = run_landing(P,dt,Sim_Max)
-    % Task 1 simulation, unchanged logic, no plotting.
-    g = 9.81;
-    Max_Timestamps = round(Sim_Max/dt);
-    L.Time = nan(Max_Timestamps+1,1);
-    L.Drone_Position = nan(Max_Timestamps+1,3);
-    L.Stage = nan(Max_Timestamps+1,1);
-    Drone.Position = P.Drone_Start_Position;
-    Drone.Velocity = [0 0 0];
-    Drone.Orientation = P.Drone_Start_Orientation;
-    Y_Hold = P.Drone_Start_Position(2);
-    Time_in_Area = 0; Descending = false; Has_Landed = false;
-
-    for k = 1:Max_Timestamps+1
-        Current_Time = (k-1)*dt;
-        [Platform_Position, Platform_Orientation, Platform_Velocity] = platform_pose(P,Current_Time);
-        Platform_Rotation = rot_mat(Platform_Orientation);
-        Relative_Position = (Platform_Rotation'*(Drone.Position-Platform_Position)')';
-        Height_Above_Deck = Relative_Position(2)-P.Drone_on_Platform;
-        Horizontal_Error = Platform_Position([1 3])-Drone.Position([1 3]);
-        Landing_Error = hypot(Relative_Position(1),Relative_Position(3));
-
-        if Landing_Error <= P.Landing_Area_error
-            Time_in_Area = Time_in_Area + dt;
-        else
-            Time_in_Area = 0;
-        end
-        if ~Descending && Time_in_Area >= P.Settle_Time
-            Descending = true;
-        end
-        if Has_Landed, Stage = 4;
-        elseif Descending, Stage = 3;
-        elseif Time_in_Area > 0, Stage = 2;
-        else, Stage = 1;
-        end
-
-        L.Time(k) = Current_Time;
-        L.Drone_Position(k,:) = Drone.Position;
-        L.Stage(k) = Stage;
-        if Has_Landed, break; end
-        if k == Max_Timestamps+1, break; end
-
-        Horizontal_Velocity_Command = P.Approuch_Velocety*Horizontal_Error + Platform_Velocity([1 3]);
-        Horizontal_Speed = hypot(Horizontal_Velocity_Command(1),Horizontal_Velocity_Command(2));
-        if Horizontal_Speed > P.Approuch_SpeedLim
-            Horizontal_Velocity_Command = Horizontal_Velocity_Command*(P.Approuch_SpeedLim/Horizontal_Speed);
-        end
-        if Descending
-            Vertical_Velocity_Command = Platform_Velocity(2) - min(P.Descent_Gain*max(Height_Above_Deck-P.Hight_Aim,0),P.Descent_SpeedLim);
-        else
-            Vertical_Velocity_Command = P.Altitude*(Y_Hold-Drone.Position(2));
-        end
-        Velocity_Command = [Horizontal_Velocity_Command(1),Vertical_Velocity_Command,Horizontal_Velocity_Command(2)];
-
-        Velocity_Change = (Velocity_Command-Drone.Velocity)*(dt/P.Velocity_Time_Const);
-        Acceleration = Velocity_Change/dt;
-        Drone.Velocity = Drone.Velocity+Velocity_Change;
-        Drone.Position = Drone.Position+dt*Drone.Velocity;
-        Drone.Orientation(1) = Drone.Orientation(1) + dt*(atan(Acceleration(3)/g)-Drone.Orientation(1))/P.Attitude_Time_Const;
-        Drone.Orientation(3) = Drone.Orientation(3) + dt*(-atan(Acceleration(1)/g)-Drone.Orientation(3))/P.Attitude_Time_Const;
-        Yaw_Error = atan2(sin(Platform_Orientation(2)-Drone.Orientation(2)),cos(Platform_Orientation(2)-Drone.Orientation(2)));
-        Yaw_Rate_Command = max(-P.Max_Yaw_Rate,min(P.Max_Yaw_Rate,P.Yaw_Gain*Yaw_Error));
-        Drone.Orientation(2) = Drone.Orientation(2)+dt*Yaw_Rate_Command;
-
-        [Platform_Position_End,Platform_Orientation_End] = platform_pose(P,Current_Time+dt);
-        Platform_Rotation_End = rot_mat(Platform_Orientation_End);
-        Relative_Position_End = (Platform_Rotation_End'*(Drone.Position-Platform_Position_End)')';
-        Height_Above_Deck_End = Relative_Position_End(2)-P.Drone_on_Platform;
-        if Descending && Height_Above_Deck_End <= P.Landed
-            Has_Landed = true;
-        end
-    end
-
-    L.Time = L.Time(1:k); L.Drone_Position = L.Drone_Position(1:k,:); L.Stage = L.Stage(1:k);
-
-    % Metrics (state at the logged touchdown sample, as in Task 1)
-    R.landed = Has_Landed;
-    R.tLand = NaN; R.posErr = NaN; R.oriErr = NaN; R.relSpeed = NaN;
-    if Has_Landed
-        Relative_Rotation = Platform_Rotation'*rot_mat(Drone.Orientation);
-        R.tLand = Current_Time;
-        R.posErr = Landing_Error;                                   % [m] from deck centre
-        R.oriErr = rad2deg(acos(min(1,max(-1,(trace(Relative_Rotation)-1)/2))));
-        R.relSpeed = norm(Drone.Velocity - Platform_Velocity);      % [m/s] relative to deck
-    end
-end
-
+% Local functions
 function [Platform_Position,Platform_Orientation,Platform_Velocity] = platform_pose(P,Current_Time)
+    % Calculate platform position, orientation and velocity
+    % using sinusoidal motion about the resting position
     Angular_Frequency = 2*pi*P.Freq;
-    Platform_Position = P.Center + P.Axis_Amp.*sin(Angular_Frequency*Current_Time+P.Phase(1:3));
-    Platform_Velocity = P.Axis_Amp.*Angular_Frequency.*cos(Angular_Frequency*Current_Time+P.Phase(1:3));
-    Platform_Orientation = P.Rotational_Amp.*sin(Angular_Frequency*Current_Time+P.Phase(4:6));
-end
+    % Platform position
+    Platform_Position = P.Center + P.Axis_Amp.* sin(Angular_Frequency*Current_Time+P.Phase(1:3));
+    % Platform velocity
+    Platform_Velocity = P.Axis_Amp.*Angular_Frequency.* cos(Angular_Frequency*Current_Time+P.Phase(1:3));
+    % Platform orientation
+    Platform_Orientation = P.Rotational_Amp.* sin(Angular_Frequency*Current_Time+P.Phase(4:6));
 
+end
 function Rotation_Matrix = rot_mat(Angles)
-    Cos_X = cos(Angles(1)); Sin_X = sin(Angles(1));
-    Cos_Y = cos(Angles(2)); Sin_Y = sin(Angles(2));
-    Cos_Z = cos(Angles(3)); Sin_Z = sin(Angles(3));
-    Rotation_X = [1 0 0; 0 Cos_X -Sin_X; 0 Sin_X Cos_X];
-    Rotation_Y = [Cos_Y 0 Sin_Y; 0 1 0; -Sin_Y 0 Cos_Y];
-    Rotation_Z = [Cos_Z -Sin_Z 0; Sin_Z Cos_Z 0; 0 0 1];
+    % Rotation matrix for angles:
+    % Angles = [rotation about x, rotation about y, rotation about z]
+    % Rotation sequence: R = Rz * Rx * Ry
+    Cos_X = cos(Angles(1));
+    Sin_X = sin(Angles(1));
+    Cos_Y = cos(Angles(2));
+    Sin_Y = sin(Angles(2));
+    Cos_Z = cos(Angles(3));
+    Sin_Z = sin(Angles(3));
+    Rotation_X = [ 1 0 0; 0 Cos_X -Sin_X; 0 Sin_X Cos_X];
+    Rotation_Y = [Cos_Y 0 Sin_Y;0 1 0;-Sin_Y 0 Cos_Y];
+    Rotation_Z = [ Cos_Z -Sin_Z 0;Sin_Z Cos_Z 0;0 0 1];
     Rotation_Matrix = Rotation_Z*Rotation_X*Rotation_Y;
 end
+
 
 %% task 3
 %3. Optimisation of the Landing Manoeuvre: Develop and implement a suitable optimisation
@@ -631,6 +451,7 @@ end
 %Relative displacement between drone and platform, Combined landing error, You should
 %justify the selected optimisation method, define an appropriate objective function and
 %constraints, and explain the resulting optimised parameters.
+
 
 
 %% task 4
