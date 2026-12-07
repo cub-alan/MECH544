@@ -127,7 +127,6 @@ end
 fprintf('\n');
 
 % create adjustable cut off frequencies
-Freq_low = 6;   % [Hz]
 Freq_high = 0.5;   % [Hz]
 
 % create cleaned versions of the raw data 
@@ -193,6 +192,9 @@ fprintf('residual analysis\n');
 fprintf('--------------------------------------\n');
 fprintf('suggested cut-off (Hz): x %.1f | y %.1f | z %.1f\n', best_fc);
 fprintf('noise estimate (mm):    x %.3f | y %.3f | z %.3f\n\n', noise_est);
+
+Freq_low = max(best_fc);   % highest of the three, so no axis is over-smoothed [Hz]
+fprintf('low-pass cut-off used: %.1f Hz\n', Freq_low);
 
 %create the variables for the Butterworth filter
 [b_low,a_low] = butter(2,Freq_low/(Sample_freq/2),"low"); 
@@ -816,14 +818,13 @@ figure();
 
 %Puts position data into a N x 3 matrix (N = number of rows)
 P=[x_lowpass,y_lowpass,z_lowpass];   % [mm]
-Ps = P;
-V=zeros(size(Ps));   % [mm/s]
-A=zeros(size(Ps));   % [mm/s^2]
+V=zeros(size(P));   % [mm/s]
+A=zeros(size(P));   % [mm/s^2]
 %Finds the derivative of position to find velocity, 
 %then the derivative of velocity to find acceleration.
 %for j=1: X, j=2: Y and j=3: Z  
 for j=1:3
-    V(:,j)=gradient(Ps(:,j),time);
+    V(:,j)=gradient(P(:,j),time);
 end
 for j=1:3
     A(:,j)=gradient(V(:,j), time);
@@ -841,18 +842,18 @@ N = length(time);
 % This is purely for pre-allocating 
 P_pred = zeros(N,3);   % [mm]
 V_pred = zeros(N,3);   % [mm/s]
-P_pred(1,:)=Ps(1,:);
+P_pred(1,:)=P(1,:);
 V_pred(1,:)=V(1,:);
 % Predict the next sample
 % This fills the zero matricies with the respective predicted data
 for k = 1:N-1
     % Predict position data 
-    P_pred(k+1,:) = Ps(k,:)+V(k,:)*dt+0.5*A(k,:)*dt^2;
+    P_pred(k+1,:) = P(k,:)+V(k,:)*dt+0.5*A(k,:)*dt^2;
     % Predict velocity
     V_pred(k+1,:) = V(k,:) + A(k,:)*dt;
 end
 % Compare predicted and experimental position data
-P_experiment = Ps;
+P_experiment = P;
 
 % Rough estimation of flight-path yaw and pitch from filtered data,
 Vx_fp = gradient(P_pred(:,1), dt); % horizontal width axis
@@ -868,7 +869,7 @@ pitch_pred = atan2d(Vy_fp, hypot(Vx_fp, Vz_fp));   % [deg]
 % Calculate prediction error
 Error_P = P_experiment(2:end,:) - P_pred(2:end,:);   % [mm]
 Error_V = V(2:end,:) - V_pred(2:end,:);   % [mm/s]
-Error_Y = yaw_est-yaw_pred;   % [deg]
+Error_Y = mod(yaw_est - yaw_pred + 180, 360) - 180;   % [deg]
 Error_Pit = pitch_est-pitch_pred;   % [deg]
 
 % RMSE for each axis
@@ -1006,3 +1007,100 @@ figure;
     title('Prediction Error');
     legend('Yaw Error','Pitch Error','Location','eastoutside');
     grid on;
+
+%3D Kinematic and Experimental Flight Path
+figure;
+        plot3(P_pred(:,1),P_pred(:,3),P_pred(:,2),'m--');
+        grid on;
+        xlabel('x (mm)');
+        ylabel('z (mm)');
+        zlabel('y (mm)');
+        hold on;
+        scatter3(P_pred(1,1), P_pred(1,3), P_pred(1,2), 80, 'g', 'filled');
+        scatter3(P_pred(end,1), P_pred(end,3), P_pred(end,2), 80, 'r', 'filled');
+        scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+        legend('Kinematic Flight Path', 'Start', 'End','Platform');
+        axis equal;
+        hold off;
+figure;
+        plot3(P(:,1),P(:,3),P(:,2),'b');
+        grid on;
+        xlabel('x (mm)');
+        ylabel('z (mm)');
+        zlabel('y (mm)');
+        hold on;
+        scatter3(P(1,1), P(1,3), P(1,2), 80, 'g', 'filled');
+        scatter3(P(end,1), P(end,3), P(end,2), 80, 'r', 'filled');
+        scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+        legend('Experimental Flight Path', 'Start', 'End','Platform');
+        axis equal;
+        hold off;
+% Kinematic Landing Error (Final Position)
+Kine_Land_Error_X=P(1,end)-P_pred(end,1);
+Kine_Land_Error_Y=P(2,end)-P_pred(end,2);
+Kine_Land_Error_Z=P(3,end)-P_pred(end,3);
+fprintf('Kinematic Landing Error (mm): %.5f, %.5f, %.5f\n', Kine_Land_Error_X, Kine_Land_Error_Y, Kine_Land_Error_Z);
+
+P = selected_data;                    % position, platform origin [mm]
+idx = find(time >= t1 & time <= t3);
+tm = time(idx);                       % [s]
+p1 = P(idx(1),:);                     % start position [mm]
+y2 = P(find(time >= t2, 1), 2);       % height when the drop starts [mm]
+y3 = P(idx(end), 2);                  % touchdown height [mm]
+T  = t3 - t1;                         % [s]
+T2 = t3 - t2;                         % [s]
+
+% Horizontal: minimum-jerk move to the platform centre (x = z = 0)
+s  = (tm - t1)/T;
+S  = 10*s.^3 - 15*s.^4 + 6*s.^5;
+dS = (30*s.^2 - 60*s.^3 + 30*s.^4)/T;
+xm  = p1(1)*(1 - S);                  % [mm]
+zm  = p1(3)*(1 - S);                  % [mm]
+vxm = -p1(1)*dS;                      % [mm/s]
+vzm = -p1(3)*dS;                      % [mm/s]
+
+% Vertical: steady descent, then accelerate, then hold the touchdown speed
+vd = (y2 - p1(2))/(t2 - t1);          % steady descent rate [mm/s]
+vm = min(gradient(P(idx,2), dt));     % peak descent speed [mm/s]
+tau = max(tm - t2, 0);                % time since the drop started [s]
+
+fprintf('\nDESCENT MODEL\n');
+for f = [0.9 1.1 1.0]                 % sensitivity; 1.0 is last so it is kept
+    v_end = f*vm;                                   % [mm/s]
+    tr = 2*((y3 - y2) - v_end*T2)/(vd - v_end);     % ramp time [s]
+    assert(tr > 0 && tr <= T2, 'No valid ramp at speed x %.1f: check t2 and t3', f);
+    a_drop = (v_end - vd)/tr;                       % [mm/s^2]
+    ramp = min(tau, tr);
+    ym  = y2 + vd*ramp + 0.5*a_drop*ramp.^2 + v_end*max(tau - tr, 0);
+    vym = vd + a_drop*ramp;
+    ym(tm <= t2) = p1(2) + vd*(tm(tm <= t2) - t1);
+    fprintf('speed x %.1f: ramp %.2f s | accel %.0f mm/s^2 | y RMSE %.1f mm\n', ...
+        f, tr, a_drop, sqrt(mean((P(idx,2) - ym).^2)));
+end
+
+model = [xm, ym, zm];                 % [mm]
+vel_model = [vxm, vym, vzm];          % [mm/s]
+vel_flight = ddt(P(idx,:));           % [mm/s]
+fprintf('model position RMSE (mm): x %.1f | y %.1f | z %.1f\n', sqrt(mean((P(idx,:) - model).^2, 1)));
+fprintf('model velocity RMSE (mm/s): x %.1f | y %.1f | z %.1f\n', sqrt(mean((vel_flight - vel_model).^2, 1)));
+fprintf('flight horizontal landing error from platform centre: %.1f mm\n', hypot(P(idx(end),1), P(idx(end),3)));
+
+figure;
+for j = 1:3
+    subplot(3,1,j);
+    plot(tm, P(idx,j), tm, model(:,j), '--');
+    ylabel(sprintf('%s position (mm)', axis_name{j}));
+    xlabel('time (s)');
+    legend('flight', 'model');
+    grid on;
+end
+
+figure;
+for j = 1:3
+    subplot(3,1,j);
+    plot(tm, vel_flight(:,j), tm, vel_model(:,j), '--');
+    ylabel(sprintf('%s velocity (mm/s)', axis_name{j}));
+    xlabel('time (s)');
+    legend('flight', 'model');
+    grid on;
+end

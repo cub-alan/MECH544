@@ -1040,3 +1040,67 @@ Kine_Land_Error_X=P(1,end)-P_pred(end,1);
 Kine_Land_Error_Y=P(2,end)-P_pred(end,2);
 Kine_Land_Error_Z=P(3,end)-P_pred(end,3);
 fprintf('Kinematic Landing Error (mm): %.5f, %.5f, %.5f\n', Kine_Land_Error_X, Kine_Land_Error_Y, Kine_Land_Error_Z);
+
+P = selected_data;                    % position, platform origin [mm]
+idx = find(time >= t1 & time <= t3);
+tm = time(idx);                       % [s]
+p1 = P(idx(1),:);                     % start position [mm]
+y2 = P(find(time >= t2, 1), 2);       % height when the drop starts [mm]
+y3 = P(idx(end), 2);                  % touchdown height [mm]
+T  = t3 - t1;                         % [s]
+T2 = t3 - t2;                         % [s]
+
+% Horizontal: minimum-jerk move to the platform centre (x = z = 0)
+s  = (tm - t1)/T;
+S  = 10*s.^3 - 15*s.^4 + 6*s.^5;
+dS = (30*s.^2 - 60*s.^3 + 30*s.^4)/T;
+xm  = p1(1)*(1 - S);                  % [mm]
+zm  = p1(3)*(1 - S);                  % [mm]
+vxm = -p1(1)*dS;                      % [mm/s]
+vzm = -p1(3)*dS;                      % [mm/s]
+
+% Vertical: steady descent, then accelerate, then hold the touchdown speed
+vd = (y2 - p1(2))/(t2 - t1);          % steady descent rate [mm/s]
+vm = min(gradient(P(idx,2), dt));     % peak descent speed [mm/s]
+tau = max(tm - t2, 0);                % time since the drop started [s]
+
+fprintf('\nDESCENT MODEL\n');
+for f = [0.9 1.1 1.0]                 % sensitivity; 1.0 is last so it is kept
+    v_end = f*vm;                                   % [mm/s]
+    tr = 2*((y3 - y2) - v_end*T2)/(vd - v_end);     % ramp time [s]
+    assert(tr > 0 && tr <= T2, 'No valid ramp at speed x %.1f: check t2 and t3', f);
+    a_drop = (v_end - vd)/tr;                       % [mm/s^2]
+    ramp = min(tau, tr);
+    ym  = y2 + vd*ramp + 0.5*a_drop*ramp.^2 + v_end*max(tau - tr, 0);
+    vym = vd + a_drop*ramp;
+    ym(tm <= t2) = p1(2) + vd*(tm(tm <= t2) - t1);
+    fprintf('speed x %.1f: ramp %.2f s | accel %.0f mm/s^2 | y RMSE %.1f mm\n', ...
+        f, tr, a_drop, sqrt(mean((P(idx,2) - ym).^2)));
+end
+
+model = [xm, ym, zm];                 % [mm]
+vel_model = [vxm, vym, vzm];          % [mm/s]
+vel_flight = ddt(P(idx,:));           % [mm/s]
+fprintf('model position RMSE (mm): x %.1f | y %.1f | z %.1f\n', sqrt(mean((P(idx,:) - model).^2, 1)));
+fprintf('model velocity RMSE (mm/s): x %.1f | y %.1f | z %.1f\n', sqrt(mean((vel_flight - vel_model).^2, 1)));
+fprintf('flight horizontal landing error from platform centre: %.1f mm\n', hypot(P(idx(end),1), P(idx(end),3)));
+
+figure;
+for j = 1:3
+    subplot(3,1,j);
+    plot(tm, P(idx,j), tm, model(:,j), '--');
+    ylabel(sprintf('%s position (mm)', axis_name{j}));
+    xlabel('time (s)');
+    legend('flight', 'model');
+    grid on;
+end
+
+figure;
+for j = 1:3
+    subplot(3,1,j);
+    plot(tm, vel_flight(:,j), tm, vel_model(:,j), '--');
+    ylabel(sprintf('%s velocity (mm/s)', axis_name{j}));
+    xlabel('time (s)');
+    legend('flight', 'model');
+    grid on;
+end
