@@ -558,57 +558,32 @@ fig.Position(3:4) = [700 180];
 
 uitable(fig, 'Data', orientationSummary, 'Units', 'normalized', 'Position', [0 0 1 1]);
 
-% Global to Body frame transformation
+grav = 9810;                                  % [mm/s^2]
+ax = gradient(x_velocity_fp, dt);             % [mm/s^2]
+ay = gradient(y_velocity_fp, dt);             % [mm/s^2]
+az = gradient(z_velocity_fp, dt);             % [mm/s^2]
 
-% Roll cannot be determined from a single marker point on the drone. 
-% A zero value is used to demonstrate method.
+% the thrust assumption only holds in the air, away from the impact
+air = time > t_off & time < t3 - 0.1;
+ax(~air) = 0;
+ay(~air) = 0;
+az(~air) = 0;
 
-roll_est = 0;   % [deg]
+acc_norm  = sqrt(ax.^2 + (ay + grav).^2 + az.^2);
+roll_deg  = asind(az ./ acc_norm);            % about body x [deg]
+pitch_deg = atan2d(-ax, ay + grav);           % about body z [deg]
+psi = 0;                                      % yaw assumed [deg]
 
-% Body frame velocity matrix
-
-V_body = zeros(length(yaw_est),3);   % [mm/s]
-
-% Applying the 6-DOF transform framework at each time step, and converting
-% the global fram velocities into body-frame velocities.
-
-for i = 1:length(yaw_est)
-
-% rotation matrix for estimated Yaw heading
-
-Rz = [ cosd(yaw_est(i)) sind(yaw_est(i)) 0;
-     -sind(yaw_est(i)) cosd(yaw_est(i)) 0;
-          0                0         1];
-
-% rotation matrix for estimated pitch heading
-
-Ry = [ cosd(pitch_est(i)) 0 -sind(pitch_est(i));
-               0          1          0;
-       sind(pitch_est(i)) 0  cosd(pitch_est(i))];
-
-
-% rotation matrix for estimated roll
-Rx = [1        0                 0;
-      0 cosd(roll_est) sind(roll_est);
-      0 -sind(roll_est) cosd(roll_est)];
-
-% combined rotation matrix for the full global to body fram transformation.
-
-R = Rx * Ry * Rz;
-
-
-% Global velocity vectors
-V_global = [x_velocity_fp(i);
-            y_velocity_fp(i);
-            z_velocity_fp(i)];
-
-% Performing a global to body frame transformation relative to the
-% direction of travel
-
-V_body(i,:) = (R * V_global)';
-
+V_body = zeros(numel(time), 3);               % forward, up, right [mm/s]
+for i = 1:numel(time)
+    r = roll_deg(i);
+    p = pitch_deg(i);
+    Rx = [1 0 0; 0 cosd(r) -sind(r); 0 sind(r) cosd(r)];
+    Ry = [cosd(psi) 0 sind(psi); 0 1 0; -sind(psi) 0 cosd(psi)];
+    Rz = [cosd(p) -sind(p) 0; sind(p) cosd(p) 0; 0 0 1];
+    R = (Ry*Rz*Rx)';                          % global to body
+    V_body(i,:) = (R * [x_velocity_fp(i); y_velocity_fp(i); z_velocity_fp(i)])';
 end
-
 
 % Body-frame velocity components output in command window
 fprintf('\nGLOBAL TO BODY FRAME TRANSFORMATION\n');
