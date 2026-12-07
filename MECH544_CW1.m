@@ -869,7 +869,7 @@ pitch_pred = atan2d(Vy_fp, hypot(Vx_fp, Vz_fp));   % [deg]
 % Calculate prediction error
 Error_P = P_experiment(2:end,:) - P_pred(2:end,:);   % [mm]
 Error_V = V(2:end,:) - V_pred(2:end,:);   % [mm/s]
-Error_Y = yaw_est-yaw_pred;   % [deg]
+Error_Y = mod(yaw_est - yaw_pred + 180, 360) - 180;   % [deg]
 Error_Pit = pitch_est-pitch_pred;   % [deg]
 
 % RMSE for each axis
@@ -1023,7 +1023,7 @@ figure;
         axis equal;
         hold off;
 figure;
-        plot3(P(:,1),P(:,3),P(:,2)),'b';
+        plot3(P(:,1),P(:,3),P(:,2),'b');
         grid on;
         xlabel('x (mm)');
         ylabel('z (mm)');
@@ -1036,7 +1036,7 @@ figure;
         axis equal;
         hold off;
 % Kinematic Landing Error (Final Position)
-Kine_Land_Error_X=P(1,end)-P_pred(1,end);
-Kine_Land_Error_Y=P(2,end)-P_pred(2,end);
-Kine_Land_Error_Z=P(3,end)-P_pred(3,end);
+Kine_Land_Error_X=P(1,end)-P_pred(end,1);
+Kine_Land_Error_Y=P(2,end)-P_pred(end,2);
+Kine_Land_Error_Z=P(3,end)-P_pred(end,3);
 fprintf('Kinematic Landing Error (mm): %.5f, %.5f, %.5f\n', Kine_Land_Error_X, Kine_Land_Error_Y, Kine_Land_Error_Z);
