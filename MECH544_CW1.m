@@ -818,14 +818,13 @@ figure();
 
 %Puts position data into a N x 3 matrix (N = number of rows)
 P=[x_lowpass,y_lowpass,z_lowpass];   % [mm]
-Ps = P;
-V=zeros(size(Ps));   % [mm/s]
-A=zeros(size(Ps));   % [mm/s^2]
+V=zeros(size(P));   % [mm/s]
+A=zeros(size(P));   % [mm/s^2]
 %Finds the derivative of position to find velocity, 
 %then the derivative of velocity to find acceleration.
 %for j=1: X, j=2: Y and j=3: Z  
 for j=1:3
-    V(:,j)=gradient(Ps(:,j),time);
+    V(:,j)=gradient(P(:,j),time);
 end
 for j=1:3
     A(:,j)=gradient(V(:,j), time);
@@ -843,18 +842,18 @@ N = length(time);
 % This is purely for pre-allocating 
 P_pred = zeros(N,3);   % [mm]
 V_pred = zeros(N,3);   % [mm/s]
-P_pred(1,:)=Ps(1,:);
+P_pred(1,:)=P(1,:);
 V_pred(1,:)=V(1,:);
 % Predict the next sample
 % This fills the zero matricies with the respective predicted data
 for k = 1:N-1
     % Predict position data 
-    P_pred(k+1,:) = Ps(k,:)+V(k,:)*dt+0.5*A(k,:)*dt^2;
+    P_pred(k+1,:) = P(k,:)+V(k,:)*dt+0.5*A(k,:)*dt^2;
     % Predict velocity
     V_pred(k+1,:) = V(k,:) + A(k,:)*dt;
 end
 % Compare predicted and experimental position data
-P_experiment = Ps;
+P_experiment = P;
 
 % Rough estimation of flight-path yaw and pitch from filtered data,
 Vx_fp = gradient(P_pred(:,1), dt); % horizontal width axis
@@ -1008,3 +1007,36 @@ figure;
     title('Prediction Error');
     legend('Yaw Error','Pitch Error','Location','eastoutside');
     grid on;
+
+%3D Kinematic and Experimental Flight Path
+figure;
+        plot3(P_pred(:,1),P_pred(:,3),P_pred(:,2),'m--');
+        grid on;
+        xlabel('x (mm)');
+        ylabel('z (mm)');
+        zlabel('y (mm)');
+        hold on;
+        scatter3(P_pred(1,1), P_pred(1,3), P_pred(1,2), 80, 'g', 'filled');
+        scatter3(P_pred(end,1), P_pred(end,3), P_pred(end,2), 80, 'r', 'filled');
+        scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+        legend('Kinematic Flight Path', 'Start', 'End','Platform');
+        axis equal;
+        hold off;
+figure;
+        plot3(P(:,1),P(:,3),P(:,2)),'b';
+        grid on;
+        xlabel('x (mm)');
+        ylabel('z (mm)');
+        zlabel('y (mm)');
+        hold on;
+        scatter3(P(1,1), P(1,3), P(1,2), 80, 'g', 'filled');
+        scatter3(P(end,1), P(end,3), P(end,2), 80, 'r', 'filled');
+        scatter3(marker_x, marker_z, marker_y, 45, 'k', 'filled');
+        legend('Experimental Flight Path', 'Start', 'End','Platform');
+        axis equal;
+        hold off;
+% Kinematic Landing Error (Final Position)
+Kine_Land_Error_X=P(1,end)-P_pred(1,end);
+Kine_Land_Error_Y=P(2,end)-P_pred(2,end);
+Kine_Land_Error_Z=P(3,end)-P_pred(3,end);
+fprintf('Kinematic Landing Error (mm): %.5f, %.5f, %.5f\n', Kine_Land_Error_X, Kine_Land_Error_Y, Kine_Land_Error_Z);
