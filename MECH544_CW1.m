@@ -150,12 +150,12 @@ for k = 1:3
     plot(time(spikes(:,k)), cord_filled(spikes(:,k),k), 'ro');
     ylabel(sprintf('%s position (mm)', axis_name{k}));
     xlabel('time (s)');
-    title(sprintf('%s: samples flagged as spikes', axis_name{k}));
+    title(sprintf('%s: %d samples flagged as spikes', axis_name{k}, sum(spikes(:,k))));
     grid on;
     hold off;
 end
 
-% Residual analysis (Winter) to justify the low-pass cut-off
+% Residual analysis to find the low-pass cut-off freq
 fc_test = 1:0.5:20;   % [Hz]
 res_rms = zeros(numel(fc_test), 3);   % [mm]
 for i = 1:numel(fc_test)
@@ -251,9 +251,6 @@ for n = 1:numel(takes)
     fprintf('  missing %.2f %% | gaps %d | longest %.2f s\n', 100*mean(gone), numel(gap_n), longest/Sample_freq);
     fprintf('  still noise (mm): %.3f %.3f %.3f\n', std(pos_n(quiet,:), 0, 1));
     fprintf('  jitter (mm):      %.3f %.3f %.3f\n', std(resid(~gone,:), 0, 1));
-    if longest > Sample_freq
-        fprintf('  WARNING: gap over 1 s, filled values are not measurements\n');
-    end
 end
 fprintf('\n');
 
@@ -1037,7 +1034,7 @@ figure;
 Kine_Land_Error_X=P(1,end)-P_pred(end,1);
 Kine_Land_Error_Y=P(2,end)-P_pred(end,2);
 Kine_Land_Error_Z=P(3,end)-P_pred(end,3);
-fprintf('Kinematic Landing Error (mm): %.5f, %.5f, %.5f\n', Kine_Land_Error_X, Kine_Land_Error_Y, Kine_Land_Error_Z);
+fprintf('\n\nKinematic Landing Error (mm): %.5f, %.5f, %.5f\n', Kine_Land_Error_X, Kine_Land_Error_Y, Kine_Land_Error_Z);
 
 P = selected_data;                    % position, platform origin [mm]
 idx = find(time >= t1 & time <= t3);
