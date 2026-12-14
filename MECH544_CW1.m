@@ -86,7 +86,8 @@ z_raw = data_table {:,50};   % [mm]
 
 % Finding the center of the landing platform
 
-PlatformCentroid =[mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];   % [mm]
+PlatformCentroidRaw = [mean(marker_x, 'omitnan'), mean(marker_y, 'omitnan'), mean(marker_z, 'omitnan')];   % [mm]
+PlatformCentroid = PlatformCentroidRaw;   % [mm]
 
 x_raw = x_raw - PlatformCentroid(1);          % [mm]
 y_raw = y_raw - PlatformCentroid(2);          % [mm]
@@ -629,7 +630,7 @@ x_acceleration = gradient(x_velocity, dt);   % [mm/s^2]
 y_acceleration = gradient(y_velocity, dt);   % [mm/s^2]
 z_acceleration = gradient(z_velocity, dt);   % [mm/s^2]
 
-% display the summery of each section motion
+% display the summery of each section motion.
 fprintf('\nMOTION SUMMARY (X, Y, Z)\n');
 fprintf('--------------------------------------\n');
 
@@ -1099,3 +1100,5 @@ for j = 1:3
     legend('flight', 'model');
     grid on;
 end
+
+save('cw1_flight.mat','time','selected_data','PlatformCentroidRaw')
