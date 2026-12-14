@@ -788,10 +788,10 @@ function [R,Lg] = run_landing(P,dt,Sim_Max)
         if Has_Landed, break; end
         if k == Max_Timestamps+1, break; end
 
-        Horizontal_Velocity_Command = P.Approuch_Velocety*Horizontal_Error + Platform_Velocity([1 3]);
+        Horizontal_Velocity_Command = P.Approach_Velocity*Horizontal_Error + Platform_Velocity([1 3]);
         Horizontal_Speed = hypot(Horizontal_Velocity_Command(1),Horizontal_Velocity_Command(2));
-        if Horizontal_Speed > P.Approuch_SpeedLim
-            Horizontal_Velocity_Command = Horizontal_Velocity_Command*(P.Approuch_SpeedLim/Horizontal_Speed);
+        if Horizontal_Speed > P.Approach_SpeedLim
+            Horizontal_Velocity_Command = Horizontal_Velocity_Command*(P.Approach_SpeedLim/Horizontal_Speed);
         end
         if Descending
             Vertical_Velocity_Command = Platform_Velocity(2) - min(P.Descent_Gain*max(Height_Above_Deck-P.Hight_Aim,0),P.Descent_SpeedLim);
