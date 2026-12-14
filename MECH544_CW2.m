@@ -14,8 +14,8 @@ close all;
 
 % Simulation settings
 dt = 1/120;       % Time step (same as Coursework 1)
-Sim_Max = 15;     % Maximum simulation time
-g = 9.81;         % Gravitational acceleration
+Sim_Max = 15;     % Maximum simulation time (Seconds)
+g = 9.81;         % Gravitational acceleration (m/s^2)
 
 %% Task1 - Platform and drone parameters
 
