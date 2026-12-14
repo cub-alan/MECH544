@@ -22,7 +22,7 @@ g = 9.81;         % Gravitational acceleration (m/s^2)
 % Platform
 % Set P.Axis_Amp and P.Rotational_Amp to zero for a stationary platform
 
-P.Center = [0 0.40 0];  % Centre of the platform
+P.Center = [0 0.4 0];  % Centre of the platform
 P.Drone_on_Platform = 0.02; % Drone centre height above the deck when landed
 P.Freq = 0.4; % Frequency of platform motion
 P.Axis_Amp = [0.02 0.03 0.02]; % Platform movement amplitude: x, y, z
@@ -322,7 +322,7 @@ sgtitle('Drone (solid) and platform (dashed): position and orientation');
 
 
 %% task 2
-%2. Inum_varestigation of Landing Performance: Use the simulation to inum_varestigate how changes in
+%2. Investigation of Landing Performance: Use the simulation to investigate how changes in
 %selected parameters affect the landing outcome. Possible parameters include Initial drone
 %position, Initial drone orientation, Approach velocity, Descent velocity, Landing
 %position, Landing timing, Platform position and/or orientation. Students should conduct a
@@ -427,7 +427,7 @@ xlabel('x (m)'); ylabel('z (m)'); zlabel('y (m)'); view(35,25); legend; title('T
 % motion makes the error ripple). Gradient-based solvers such as fmincon can
 % stall on this, and DE needs no gradients and no toolbox.
 % Design variables and bounds for controller
-Var.names  = {'Approuch_Velocety','Approuch_SpeedLim','Settle_Time','Landing_Area_error','Descent_Gain','Descent_SpeedLim','Yaw_Gain'};
+Var.names  = {'Approach_Velocity','Approach_SpeedLim','Settle_Time','Landing_Area_error','Descent_Gain','Descent_SpeedLim','Yaw_Gain'};
 Var.labels = {'Approach gain','Approach speed limit [m/s]','Settle time [s]','Landing-area tol. [m]','Descent gain','Descent speed limit [m/s]','Yaw gain'};
 % Settle time must > 0 so the drone does not start descending starts immediately. 
 % 7 Variables: appr.gain  appr.lim  settle  area tol  desc.gain  desc.lim  yaw gain
@@ -492,7 +492,7 @@ end
 xopt = Xrun(ibest,:); % Finds what the corresponding parameters were for this
  
 figure;
-%Creates a graoh of generations (linear x-axis) against recorded cost data
+%Creates a graph of generations (linear x-axis) against recorded cost data
 %(logarithmic y-axis)
 semilogy(0:Ngen,Hist,'LineWidth',1.2); hold on; grid on;    
 semilogy([0 Ngen],[J0 J0],'k--');   % default setting cost for reference
@@ -566,18 +566,30 @@ ylabel('Change in J'); legend('-10% of range','-5%','+5%','+10%','Location','bes
 title('Sensitivity of the optimum (one parameter changed at a time)');
 
 
-% Task 4 - Model validation and performance evaluation
+%% Task 4 - Model validation and performance evaluation
 % Compares the simulation with the CW1 motion-capture flight #2
 % "save('cw1_flight.mat','time','selected_data');" was added to the bottom
 % of CW1 to allow CW2 code to view and compare
  
-CW1 = load('cw1_flight.mat');
+CW1 = load('cw1_flight.mat','time','selected_data','PlatformCentroidRaw');
+
+expCentroid_mm = CW1.PlatformCentroidRaw;   % [mm]
+simCentroid_mm = 1000 * P0.Center;          % [mm] if P0.Center is in m
+
+centroidOffset_mm = simCentroid_mm - expCentroid_mm;
+
+fprintf('\nCentroid comparison\n');
+fprintf('Experimental centroid: [%.1f %.1f %.1f] mm\n', expCentroid_mm);
+fprintf('Sim centroid:          [%.1f %.1f %.1f] mm\n', simCentroid_mm);
+fprintf('Offset (sim - exp):    [%.1f %.1f %.1f] mm\n', centroidOffset_mm);
+
 t1  = 16.5;                                     % start of final descent in CW1 [s]
 t3  = 22.8;                                     % touchdown in CW1 [s]
+
 idx = find(CW1.time >= t1 & CW1.time <= t3);
 tm  = CW1.time(idx) - t1;                       % experiment time, 0 = start of final descent [s]
 Pm  = CW1.selected_data(idx,:);                 % experiment position [mm]
-Vm = gradient(Pm(:,1),dt); gradient(Pm(:,2),dt), gradient(Pm(:,3),dt);
+Vm = [gradient(Pm(:,1),dt), gradient(Pm(:,2),dt), gradient(Pm(:,3),dt)];
                                  % experiment velocity [mm/s]
  
 % Case 1: Task 1 controller. The CW1 platform was stationary, so platform motion
@@ -597,7 +609,7 @@ Case_P = {Pv, Pc};
 thr = 50;                                       % below this speed a heading is meaningless [mm/s]
  
 % Experiment heading from the velocity vector (single marker, so no measured attitude)
-Vm_h    = hypot(Vm(:,1),Vm(:,3));               % [mm/s]
+Vm_h    = hypot(Vm(:,1),Vm(:,2));               % [mm/s]
 Vm_3    = sqrt(sum(Vm.^2,2));                   % [mm/s]
 yaw_m   = atan2d(Vm(:,3),Vm(:,1));              % [deg]
 pitch_m = atan2d(Vm(:,2),Vm_h);                 % [deg]
@@ -617,8 +629,7 @@ for c = 1:2
     Epath = min(Dist,[],2);                                     % [mm]
  
     % Orientation residuals: flight-path yaw and pitch, found the same way as in CW1
-    Vs      = ddt(Ps_i);                                        % [mm/s]
-    Vs_h    = hypot(Vs(:,1),Vs(:,3));
+    Vs = [gradient(Ps_i(:,1),dt), gradient(Ps_i(:,2),dt), gradient(Ps_i(:,3),dt)];
     yaw_s   = atan2d(Vs(:,3),Vs(:,1));                          % [deg]
     pitch_s = atan2d(Vs(:,2),Vs_h);                             % [deg]
     Eyaw    = mod(yaw_s - yaw_m + 180,360) - 180;               % [deg]
@@ -686,10 +697,17 @@ subplot(2,1,2); plot(tm,V(1).Epitch,'b',tm,V(2).Epitch,'r');
 ylabel('pitch error (deg)'); xlabel('time since start of final descent (s)'); grid on;
  
 figure('Name','Task 4 path');
-plot3(Pm(:,1),Pm(:,3),Pm(:,2),'k','LineWidth',2); hold on;
-for c = 1:2, plot3(V(c).Ps(:,1),V(c).Ps(:,3),V(c).Ps(:,2),col{c}); end
+plot3(Pm(:,1),Pm(:,2),Pm(:,3),'k','LineWidth',2); hold on;
+for c = 1:2
+    plot3(V(c).Ps(:,1),V(c).Ps(:,2),V(c).Ps(:,3),col{c});
+end
 plot3(0,0,0,'ks','MarkerFaceColor','k');
-xlabel('x (mm)'); ylabel('z (mm)'); zlabel('y (mm)'); axis equal; grid on; view(35,25);
+xlabel('x (mm)');
+ylabel('y (mm)');
+zlabel('z (mm)');
+axis equal;
+grid on;
+view(0,90);   % x horizontal, y vertical, z out of plane
 legend('Experiment',Case_Names{:},'Deck centre','Location','best');
 hold off;
 
@@ -707,7 +725,7 @@ function P = apply_param(P,name,v)
         case 'StartHeight',    P.Drone_Start_Position(2) = v;
         case 'StartZ',         P.Drone_Start_Position(3) = v;
         case 'StartYaw',       P.Drone_Start_Orientation(2) = deg2rad(v);
-        case 'ApproachSpeed',  P.Approuch_SpeedLim = v;
+        case 'ApproachSpeed',  P.Approach_SpeedLim = v;
         case 'DescentSpeed',   P.Descent_SpeedLim = v;
         case 'SettleTime',     P.Settle_Time = v;
         case 'AreaTol',        P.Landing_Area_error = v;
@@ -788,10 +806,10 @@ function [R,Lg] = run_landing(P,dt,Sim_Max)
         if Has_Landed, break; end
         if k == Max_Timestamps+1, break; end
 
-        Horizontal_Velocity_Command = P.Approuch_Velocety*Horizontal_Error + Platform_Velocity([1 3]);
+        Horizontal_Velocity_Command = P.Approach_Velocity*Horizontal_Error + Platform_Velocity([1 3]);
         Horizontal_Speed = hypot(Horizontal_Velocity_Command(1),Horizontal_Velocity_Command(2));
-        if Horizontal_Speed > P.Approuch_SpeedLim
-            Horizontal_Velocity_Command = Horizontal_Velocity_Command*(P.Approuch_SpeedLim/Horizontal_Speed);
+        if Horizontal_Speed > P.Approach_SpeedLim
+            Horizontal_Velocity_Command = Horizontal_Velocity_Command*(P.Approach_SpeedLim/Horizontal_Speed);
         end
         if Descending
             Vertical_Velocity_Command = Platform_Velocity(2) - min(P.Descent_Gain*max(Height_Above_Deck-P.Hight_Aim,0),P.Descent_SpeedLim);
