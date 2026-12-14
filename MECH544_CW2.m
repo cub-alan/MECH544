@@ -427,7 +427,8 @@ xlabel('x (m)'); ylabel('z (m)'); zlabel('y (m)'); view(35,25); legend; title('T
 % motion makes the error ripple). Gradient-based solvers such as fmincon can
 % stall on this, and DE needs no gradients and no toolbox.
 % Design variables and bounds for controller
-Var.names  = {'Approuch_Velocety','Approuch_SpeedLim','Settle_Time','Landing_Area_error','Descent_Gain','Descent_SpeedLim','Yaw_Gain'};
+   ddt = @(X) [gradient(X(:,1),dt), gradient(X(:,2),dt), gradient(X(:,3),dt)];
+Var.names  = {'Approach_Velocity','Approach_SpeedLim','Settle_Time','Landing_Area_error','Descent_Gain','Descent_SpeedLim','Yaw_Gain'};
 Var.labels = {'Approach gain','Approach speed limit [m/s]','Settle time [s]','Landing-area tol. [m]','Descent gain','Descent speed limit [m/s]','Yaw gain'};
 % Settle time must > 0 so the drone does not start descending starts immediately. 
 % 7 Variables: appr.gain  appr.lim  settle  area tol  desc.gain  desc.lim  yaw gain
@@ -577,7 +578,7 @@ t3  = 22.8;                                     % touchdown in CW1 [s]
 idx = find(CW1.time >= t1 & CW1.time <= t3);
 tm  = CW1.time(idx) - t1;                       % experiment time, 0 = start of final descent [s]
 Pm  = CW1.selected_data(idx,:);                 % experiment position [mm]
-Vm = gradient(Pm(:,1),dt); gradient(Pm(:,2),dt), gradient(Pm(:,3),dt);
+Vm = ddt(Pm);
                                  % experiment velocity [mm/s]
  
 % Case 1: Task 1 controller. The CW1 platform was stationary, so platform motion
@@ -707,7 +708,7 @@ function P = apply_param(P,name,v)
         case 'StartHeight',    P.Drone_Start_Position(2) = v;
         case 'StartZ',         P.Drone_Start_Position(3) = v;
         case 'StartYaw',       P.Drone_Start_Orientation(2) = deg2rad(v);
-        case 'ApproachSpeed',  P.Approuch_SpeedLim = v;
+        case 'ApproachSpeed',  P.Approach_SpeedLim = v;
         case 'DescentSpeed',   P.Descent_SpeedLim = v;
         case 'SettleTime',     P.Settle_Time = v;
         case 'AreaTol',        P.Landing_Area_error = v;
