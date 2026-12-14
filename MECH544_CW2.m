@@ -342,7 +342,7 @@ R0 = run_landing(P0,dt,Sim_Max);
 fprintf('\nTask 2 baseline: landed=%d, t=%.2f s, pos err=%.1f mm, orientation err=%.2f deg, rel. speed=%.3f m/s\n', ...
     R0.landed,R0.tLand,1000*R0.posErr,R0.oriErr,R0.relSpeed);
 
-%% Part A - one-at-a-time sweeps (14 parameters)
+% Part A - one-at-a-time sweeps (14 parameters)
 sw = [ ...
  mk('StartX',        [0.5 1 1.5 2 3 4],            'Initial x offset [m]');
  mk('StartHeight',   [0.6 0.9 1.2 1.6 2.0 2.4],    'Initial height y [m]');
@@ -403,13 +403,13 @@ for s = 1:nS
         numel(res(s).ok), min(res(s).pos), max(res(s).pos), min(res(s).tLand), max(res(s).tLand));
 end
 
-%% Part B - 2-D interaction sweeps
+% Part B - 2-D interaction sweeps
 M1 = sweep2d(P0,'ApproachSpeed',0.2:0.2:1.4,'DescentSpeed',0.1:0.1:0.7,dt,Sim_Max,Pos_Limit,Ori_Limit);
 plot2d(M1,'Max approach speed [m/s]','Max descent speed [m/s]','Approach vs descent speed');
 M2 = sweep2d(P0,'PlatTransScale',[0 1 2 3 4 6],'PlatRotScale',[0 1 2 3 4 6],dt,Sim_Max,Pos_Limit,Ori_Limit);
 plot2d(M2,'Platform translation amp. x','Platform rotation amp. x','Platform translation vs rotation');
 
-%% Part C - example trajectories (approach speed)
+% Part C - example trajectories (approach speed)
 figure('Name','Trajectories'); hold on; grid on;
 for v = [0.2 0.6 1.0 1.4]
     [~,Ltraj] = run_landing(apply_param(P0,'ApproachSpeed',v),dt,Sim_Max);
