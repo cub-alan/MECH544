@@ -342,7 +342,7 @@ R0 = run_landing(P0,dt,Sim_Max);
 fprintf('\nTask 2 baseline: landed=%d, t=%.2f s, pos err=%.1f mm, orientation err=%.2f deg, rel. speed=%.3f m/s\n', ...
     R0.landed,R0.tLand,1000*R0.posErr,R0.oriErr,R0.relSpeed);
 
-% Part A - one-at-a-time sweeps (14 parameters)
+% Part A - one-at-a-time sweeps (15 parameters)
 sw = [ ...
  mk('StartX',        [0.5 1 1.5 2 3 4],            'Initial x offset [m]');
  mk('StartHeight',   [0.6 0.9 1.2 1.6 2.0 2.4],    'Initial height y [m]');
@@ -377,47 +377,100 @@ for s = 1:nS
 end
 T = cell2table(rows,'VariableNames',{'Parameter','Value','Landed','PosErr_mm', ...
     'OriErr_deg','TimeToLand_s','RelTouchdownSpeed_mps','Success'});
-writetable(T,'task2_results.csv');
+writetable(T,'task2_results.csv');   % all 15 sweeps, all metrics, kept for the appendix
 
-% Figures: one per metric, one subplot per parameter
-metrics = {'pos','Touchdown position error [mm]'; 'ori','Drone-deck angle at touchdown [deg]'; ...
-           'tLand','Time to touchdown [s]';       'vrel','Relative speed at touchdown [m/s]'};
+% Figures: position and orientation error only, for the parameters with a visible effect
+metrics = {'pos','Touchdown position error [mm]'; 'ori','Drone-deck angle at touchdown [deg]'};
+plot_idx = [2 5 6 7 8 9 10 11 14];   % rows of sw: height, approach speed, descent speed, settle time,
+                                     % area tolerance, platform translation, rotation, frequency, tilt
 for m = 1:size(metrics,1)
-    figure('Name',metrics{m,2},'Position',[40 40 1500 850]);
-    for s = 1:nS
-        subplot(4,4,s); v = sw(s).vals;
+    figure('Name',metrics{m,2},'Position',[40 40 1100 800]);
+    for q = 1:numel(plot_idx)
+        s = plot_idx(q); v = sw(s).vals;
+        subplot(3,3,q);
         plot(v,res(s).(metrics{m,1}),'o-','LineWidth',1.2); hold on; grid on;
         if m==1, yline(1000*Pos_Limit,'r--'); end
         if m==2, yline(Ori_Limit,'r--'); end
         yl = ylim; bad = ~res(s).landed;       % red x = did not land
         plot(v(bad), yl(1)*ones(1,nnz(bad)), 'rx','MarkerSize',9,'LineWidth',1.5);
-        xlabel(sw(s).label); ylabel(metrics{m,2});
+        xlabel(sw(s).label);
+        if mod(q,3)==1, ylabel(metrics{m,2}); end   % y label on the left column only
     end
     sgtitle([metrics{m,2} ' (red x = no touchdown, red dashed = success limit)']);
 end
 
-% Sensitivity summary
+% Sensitivity summary (all 15 parameters, printed to the command window)
 fprintf('\n%-16s %-9s %-22s %-18s\n','Parameter','Success','PosErr range [mm]','Land time range [s]');
 for s = 1:nS
     fprintf('%-16s %d/%-7d %6.1f - %-12.1f %5.1f - %.1f\n', sw(s).name, nnz(res(s).ok), ...
         numel(res(s).ok), min(res(s).pos), max(res(s).pos), min(res(s).tLand), max(res(s).tLand));
 end
 
-% Part B - 2-D interaction sweeps
+% Part B - 2-D interaction sweeps (evenly spaced values so the heatmap axes are not distorted)
 M1 = sweep2d(P0,'ApproachSpeed',0.2:0.2:1.4,'DescentSpeed',0.1:0.1:0.7,dt,Sim_Max,Pos_Limit,Ori_Limit);
 plot2d(M1,'Max approach speed [m/s]','Max descent speed [m/s]','Approach vs descent speed');
-M2 = sweep2d(P0,'PlatTransScale',[0 1 2 3 4 6],'PlatRotScale',[0 1 2 3 4 6],dt,Sim_Max,Pos_Limit,Ori_Limit);
+M2 = sweep2d(P0,'PlatTransScale',0:1:6,'PlatRotScale',0:1:6,dt,Sim_Max,Pos_Limit,Ori_Limit);
 plot2d(M2,'Platform translation amp. x','Platform rotation amp. x','Platform translation vs rotation');
 
 % Part C - example trajectories (approach speed)
+v_list = [0.2 0.6 1.0 1.4];
+cols   = lines(numel(v_list)); styles = {'-','--',':','-.'};
 figure('Name','Trajectories'); hold on; grid on;
-for v = [0.2 0.6 1.0 1.4]
-    [~,Ltraj] = run_landing(apply_param(P0,'ApproachSpeed',v),dt,Sim_Max);
-    plot3(Ltraj.Drone_Position(:,1),Ltraj.Drone_Position(:,3),Ltraj.Drone_Position(:,2),'DisplayName',sprintf('v_{app}=%.1f',v));
+for q = 1:numel(v_list)
+    [~,Ltraj] = run_landing(apply_param(P0,'ApproachSpeed',v_list(q)),dt,Sim_Max);
+    plot3(Ltraj.Drone_Position(:,1),Ltraj.Drone_Position(:,3),Ltraj.Drone_Position(:,2), ...
+        'Color',cols(q,:),'LineStyle',styles{q},'LineWidth',1.5, ...
+        'DisplayName',sprintf('v_{app} = %.1f m/s',v_list(q)));
 end
 plot3(P0.Center(1),P0.Center(3),P0.Center(2),'ks','MarkerFaceColor','k','DisplayName','platform');
-xlabel('x (m)'); ylabel('z (m)'); zlabel('y (m)'); view(35,25); legend; title('Trajectories vs approach speed');
+xlabel('x (m)'); ylabel('z (m)'); zlabel('y (m)'); view(35,25);
+legend('Location','best'); title('Flight paths for different approach speed limits');
+% Part D - why landings fail: the settle gate is checked in the tilted deck frame
+% Compares the deck-frame landing error (what the settle gate uses) with the
+% world-frame horizontal distance (what the controller drives to zero) for one
+% successful and two failing cases.
+chk_P     = {P0, apply_param(P0,'StartHeight',2.0), apply_param(P0,'PlatTilt',5)};
+chk_names = {'Baseline, 1.2 m (lands)','Start height 2.0 m (fails)','Static tilt 5 deg (fails)'};
+chk_cols  = lines(numel(chk_P));
 
+figure('Name','Landing-area check','Position',[100 100 950 650]);
+fprintf('\nPart D - longest continuous time inside the landing area before descent\n');
+fprintf('%-28s %-8s %-22s %-14s\n','Case','Landed','Longest time in area','Settle needed');
+for c = 1:numel(chk_P)
+    Pk = chk_P{c};
+    [Rk,Lk] = run_landing(Pk,dt,Sim_Max);
+    n = numel(Lk.Time); eDeck = nan(n,1); eWorld = nan(n,1);
+    for i = 1:n
+        [pp,po] = platform_pose_t2(Pk,Lk.Time(i));
+        rp = (rot_mat(po)'*(Lk.Drone_Position(i,:)-pp)')';                 % drone in deck frame
+        eDeck(i)  = hypot(rp(1)-Pk.Target_Offset(1), rp(3)-Pk.Target_Offset(2));
+        eWorld(i) = hypot(Lk.Drone_Position(i,1)-pp(1), Lk.Drone_Position(i,3)-pp(3));
+    end
+
+    % Longest unbroken spell inside the landing area before descent starts
+    inside = (eDeck <= Pk.Landing_Area_error) & (Lk.Stage < 3);
+    d = diff([0; inside; 0]); st = find(d==1); en = find(d==-1)-1;
+    longest = max([0; (en-st+1)*dt]);
+    fprintf('%-28s %-8d %-22.2f %-14.2f\n',chk_names{c},Rk.landed,longest,Pk.Settle_Time);
+
+    subplot(2,1,1); hold on;
+    plot(Lk.Time,1000*eDeck,'Color',chk_cols(c,:),'LineWidth',1.3,'DisplayName',chk_names{c});
+    subplot(2,1,2); hold on;
+    plot(Lk.Time,1000*eWorld,'Color',chk_cols(c,:),'LineWidth',1.3,'DisplayName',chk_names{c});
+end
+
+subplot(2,1,1); grid on; ylim([0 200]);
+yline(1000*P0.Landing_Area_error,'k--','5 cm landing area','DisplayName','Landing-area tolerance');
+ylabel('Deck-frame error (mm)'); xlabel('Time (s)'); legend('Location','northeast');
+title('Distance from target measured in the tilted deck frame (used by the settle gate)');
+subplot(2,1,2); grid on; ylim([0 200]);
+ylabel('World horizontal error (mm)'); xlabel('Time (s)');
+title('Horizontal distance from the deck centre in the world frame (what the controller corrects)');
+
+% Expected apparent offset from tilt alone: h*sin(tilt)
+h0 = P0.Drone_Start_Position(2) - P0.Center(2);
+fprintf('Apparent offset from a %.0f deg tilt at %.2f m above the deck: %.0f mm (tolerance %.0f mm)\n', ...
+    rad2deg(P0.Rotational_Amp(1)), h0, 1000*h0*sin(P0.Rotational_Amp(1)), 1000*P0.Landing_Area_error);
 %% Task 3 - Optimisation of the landing manoeuvre
 % Method: Differential Evolution (DE), a population-based, derivative-free
 % optimiser that respects bounds.
