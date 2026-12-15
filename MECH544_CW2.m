@@ -643,8 +643,7 @@ t3  = 22.8;                                     % touchdown in CW1 [s]
 idx = find(CW1.time >= t1 & CW1.time <= t3);
 tm  = CW1.time(idx) - t1;                       % experiment time, 0 = start of final descent [s]
 Pm  = CW1.selected_data(idx,:);                 % experiment position [mm]
-Vm = ddt(Pm);
-                                 % experiment velocity [mm/s]
+Vm = ddt(Pm);                                   % experiment velocity [mm/s]
  
 % Case 1: Task 1 controller. The CW1 platform was stationary, so platform motion
 % is switched off, and the sim starts where the experiment is at t1.
@@ -663,7 +662,7 @@ Case_P = {Pv, Pc};
 thr = 50;                                       % below this speed a heading is meaningless [mm/s]
  
 % Experiment heading from the velocity vector (single marker, so no measured attitude)
-Vm_h    = hypot(Vm(:,1),Vm(:,2));               % [mm/s]
+Vm_h    = hypot(Vm(:,1),Vm(:,3));               % [mm/s]
 Vm_3    = sqrt(sum(Vm.^2,2));                   % [mm/s]
 yaw_m   = atan2d(Vm(:,3),Vm(:,1));              % [deg]
 pitch_m = atan2d(Vm(:,2),Vm_h);                 % [deg]
@@ -684,7 +683,7 @@ for c = 1:2
  
     % Orientation residuals: flight-path yaw and pitch, found the same way as in CW1
     Vs = [gradient(Ps_i(:,1),dt), gradient(Ps_i(:,2),dt), gradient(Ps_i(:,3),dt)];
-    Vs_h = hypot(Vs(:,1),Vs(:,2));
+    Vs_h = hypot(Vs(:,1),Vs(:,3));
     yaw_s   = atan2d(Vs(:,3),Vs(:,1));                          % [deg]
     pitch_s = atan2d(Vs(:,2),Vs_h);                             % [deg]
     Eyaw    = mod(yaw_s - yaw_m + 180,360) - 180;               % [deg]
@@ -752,17 +751,17 @@ subplot(2,1,2); plot(tm,V(1).Epitch,'b',tm,V(2).Epitch,'r');
 ylabel('pitch error (deg)'); xlabel('time since start of final descent (s)'); grid on;
  
 figure('Name','Task 4 path');
-plot3(Pm(:,3),Pm(:,1),Pm(:,2),'k','LineWidth',2); hold on;
+plot3(Pm(:,1),Pm(:,2),Pm(:,3),'k','LineWidth',2); hold on;
 for c = 1:2
-    plot3(V(c).Ps(:,3),V(c).Ps(:,1),V(c).Ps(:,2),col{c});
+    plot3(V(c).Ps(:,1),V(c).Ps(:,2),V(c).Ps(:,3),col{c});
 end
 plot3(0,0,0,'ks','MarkerFaceColor','k');
 xlabel('x (mm)');
 ylabel('y (mm)');
 zlabel('z (mm)');
 axis equal;
+view(35,25);
 grid on;
-view(0,90);   % x horizontal, y vertical, z out of plane
 legend('Experiment',Case_Names{:},'Deck centre','Location','best');
 hold off;
 
