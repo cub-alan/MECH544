@@ -631,6 +631,7 @@ for c = 1:2
  
     % Orientation residuals: flight-path yaw and pitch, found the same way as in CW1
     Vs = [gradient(Ps_i(:,1),dt), gradient(Ps_i(:,2),dt), gradient(Ps_i(:,3),dt)];
+    Vs_h = hypot(Vs(:,1),Vs(:,2));
     yaw_s   = atan2d(Vs(:,3),Vs(:,1));                          % [deg]
     pitch_s = atan2d(Vs(:,2),Vs_h);                             % [deg]
     Eyaw    = mod(yaw_s - yaw_m + 180,360) - 180;               % [deg]
@@ -698,9 +699,9 @@ subplot(2,1,2); plot(tm,V(1).Epitch,'b',tm,V(2).Epitch,'r');
 ylabel('pitch error (deg)'); xlabel('time since start of final descent (s)'); grid on;
  
 figure('Name','Task 4 path');
-plot3(Pm(:,1),Pm(:,2),Pm(:,3),'k','LineWidth',2); hold on;
+plot3(Pm(:,3),Pm(:,1),Pm(:,2),'k','LineWidth',2); hold on;
 for c = 1:2
-    plot3(V(c).Ps(:,1),V(c).Ps(:,2),V(c).Ps(:,3),col{c});
+    plot3(V(c).Ps(:,3),V(c).Ps(:,1),V(c).Ps(:,2),col{c});
 end
 plot3(0,0,0,'ks','MarkerFaceColor','k');
 xlabel('x (mm)');
