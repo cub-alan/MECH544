@@ -471,25 +471,18 @@ title('Horizontal distance from the deck centre in the world frame (what the con
 h0 = P0.Drone_Start_Position(2) - P0.Center(2);
 fprintf('Apparent offset from a %.0f deg tilt at %.2f m above the deck: %.0f mm (tolerance %.0f mm)\n', ...
     rad2deg(P0.Rotational_Amp(1)), h0, 1000*h0*sin(P0.Rotational_Amp(1)), 1000*P0.Landing_Area_error);
-%% Task 3 - Optimisation of the landing manoeuvre
-% Method: Differential Evolution (DE), a population-based, derivative-free
-% optimiser that respects bounds.
-% Why DE: the landing error is not a smooth function of the controller
-% settings (touchdown happens on a discrete time step, the settle -> descent
-% switch is a threshold, and the touchdown instant relative to the platform
-% motion makes the error ripple). Gradient-based solvers such as fmincon can
-% stall on this, and DE needs no gradients and no toolbox.
+% Task 3 - Optimisation of the landing manoeuvre
 % Design variables and bounds for controller
-   ddt = @(X) [gradient(X(:,1),dt), gradient(X(:,2),dt), gradient(X(:,3),dt)];
 Var.names  = {'Approach_Velocity','Approach_SpeedLim','Settle_Time','Landing_Area_error','Descent_Gain','Descent_SpeedLim','Yaw_Gain'};
-Var.labels = {'Approach gain','Approach speed limit [m/s]','Settle time [s]','Landing-area tol. [m]','Descent gain','Descent speed limit [m/s]','Yaw gain'};
-% Settle time must > 0 so the drone does not start descending starts immediately. 
+Var.labels = {'Approach gain','Approach speed limit [m/s]','Settle time [s]','Landing-area tol. [m]','Descent gain','Descent speed limit [m/s]','Yaw gain'}; 
 % 7 Variables: appr.gain  appr.lim  settle  area tol  desc.gain  desc.lim  yaw gain
 lb = [0.5 0.2 0.25 0.01 0.5 0.1 0.5];      % lower bound e.g. min approach gain = 0.5
 ub = [4.0 1.5 2.0 0.08 4.0 0.8 4.0];       % upper bound e.g. max approach gain = 4.0
 num_var = numel(lb);                             % finds sum number of variables
 initial_value = zeros(1,num_var);                           % preallocates a matrix 
-for i = 1:num_var, initial_value(i) = P0.(Var.names{i}); end   % "Default" settings from Task 1 
+for i = 1:num_var 
+    initial_value(i) = P0.(Var.names{i});  % Initial settings from Task 1 
+end  
  
 % A weighting for position, orientation, touchdown speed, time 
 % Should result in a more accurate and less impactful landing as flight time is weighted lower 
@@ -503,43 +496,42 @@ Lim.time = 10;              % [s]   max time to touchdown
 % Training scenarios [Starting X, Y and Z position, Starting Yaw(deg), PlatformPhase(deg)]
 % The optimiser is scored on the average over these, so the solution should
 % be robust for a wide range of starting scenarios not just one
-Train = [ 1.5 1.2  0.8   60    0;      % "Default" settings from Task 1 
-          2.5 1.6 -0.5  -90  120;      % far and high, opposite heading
-          0.8 0.9  1.5  120  240;      % near and low
-          3.0 1.7  0.0   30   60];     % far and very high
+Train = [1.5 1.2  0.8   60    0;      % "Default" settings from Task 1 
+         2.5 1.6 -0.5  -90  120;      % far, high, opposite heading
+         0.8 0.9  1.5  120  240;      % near, low
+         3.0 1.7  0.0   30   60];     % far and very high
 % the objective function, the optimiser will attempt to produce the lowest "cost" value possible. 
-% i.e. high overall landing error, speed and time would produce a high cost
-% landing.
 % Takes a canditate set of controller parameters and tests them on the 4
 % training scenarios and produces a cost.
 cost = @(x) landing_cost(x,P0,Var.names,Train, dt,Sim_Max,W,Lim);                       
-    % x, the parameters being tested, this changes for each "iteration"
-    % P0, "Default" controller values (kept constant)
-    % Var, Variable class i.e. approach velocity etc
+    % x, the parameters values being optimised
+    % P0, Simulation Parameters (kept constant)
+    % Var.names, Names of the parameters being optimised
     % Train, training scenarios i.e. near and low
     % dt, sim timestep
     % Sim_Max, max sim time
     % W, weighting
     % Lim, acceptable landing limits
-J0 = cost(initial_value); %"Default" task 1 settings for the 4 training scenarios 
-fprintf('\nTask 3 Default cost J0 = %.3f\n',J0);
+Base_J = cost(initial_value); % Baseline cost
+fprintf('\nBaseline Cost = %.3f\n',Base_J);
 
 % Optimiser section
-NP = 16; % Population size, 16 different combinations of parameters  
-Ngen = 25; % Number of generations
-F = 0.6; % Mutation factor, how much a parameter can change per generation  
-CR = 0.8; % Crossover Rate    
+Pop_Num = 16; % Population size, 16 different combinations of parameters  
+Gen_Num = 25; % Number of generations
+Mut_Fac = 0.6; % Mutation factor, how much a parameter can change per generation  
+Cross_Rate = 0.8; % Crossover Rate, probablity a parameter is selected for mutation    
 Nruns = 3; % Indepedent runs, how many times the optimiser is run separately
+
 % Prealloaction of cost metrics
 Xrun = zeros(Nruns,num_var); % Best parameters /run
 Jrun = zeros(Nruns,1); % Best cost /run
-Hist = zeros(Ngen+1,Nruns); % Creates a running history of costs for each generation /run
+Hist = zeros(Gen_Num+1,Nruns); % Creates a running history of costs for each generation /run
 for r = 1:Nruns
     rng(r);     % Generates the same starting point for each run, i.e. run 1 always starts the same and so on
     % "DE-search" returns the best value for each cost metric within the
     % upper/lower bounds
-    [Xrun(r,:),Jrun(r),Hist(:,r)] = de_search(cost,lb,ub,initial_value,NP,Ngen,F,CR);
-    fprintf('Run %d: J = %.3f  (%d evaluations)\n',r,Jrun(r),NP*(Ngen+1));
+    [Xrun(r,:),Jrun(r),Hist(:,r)] = de_search(cost,lb,ub,initial_value,Pop_Num,Gen_Num,Mut_Fac,Cross_Rate);
+    fprintf('Run %d: J = %.3f  (%d evaluations)\n',r,Jrun(r),Pop_Num*(Gen_Num+1));
 end
 [Jopt,ibest] = min(Jrun); % produces a vector with the best cost (Jopt) and
 % at which run this occured. 
@@ -548,8 +540,8 @@ xopt = Xrun(ibest,:); % Finds what the corresponding parameters were for this
 figure;
 %Creates a graph of generations (linear x-axis) against recorded cost data
 %(logarithmic y-axis)
-semilogy(0:Ngen,Hist,'LineWidth',1.2); hold on; grid on;    
-semilogy([0 Ngen],[J0 J0],'k--');   % default setting cost for reference
+semilogy(0:Gen_Num,Hist,'LineWidth',1.2); hold on; grid on;    
+semilogy([0 Gen_Num],[Base_J Base_J],'k--');   % default setting cost for reference
 xlabel('Generation'); ylabel('Best cost J');
 legend([compose("Run %d", 1:Nruns), "Baseline"]);
 title('Running Cost');
@@ -566,11 +558,12 @@ end
 fprintf('Range of costs for the %d optimiser runs: %.3f - %.3f\n',Nruns,min(Jrun),max(Jrun));
 %Creates an optimised parameter class 
 P_opt = P0;     
-for i = 1:num_var, P_opt.(Var.names{i}) = xopt(i); end
+for i = 1:num_var, P_opt.(Var.names{i}) = xopt(i); 
+end
 
 % Performance Metrics Comparison
-[Rb,Lb] = run_landing(P0,dt,Sim_Max);
-[Ro,Lo] = run_landing(P_opt,dt,Sim_Max);
+[Rb,Lb] = run_landing(P0,dt,Sim_Max); % Baseline
+[Ro,Lo] = run_landing(P_opt,dt,Sim_Max); % Optimised 
 fprintf('\n%-26s %12s %12s\n','Task 1 case','Baseline','Optimised');
 fprintf('%-26s %12.2f %12.2f\n','Touchdown time [s]',Rb.tLand,Ro.tLand);
 fprintf('%-26s %12.2f %12.2f\n','Position error [mm]',1000*Rb.posErr,1000*Ro.posErr);
@@ -579,191 +572,49 @@ fprintf('%-26s %12.3f %12.3f\n','Touchdown speed [m/s]',Rb.relSpeed,Ro.relSpeed)
 
 % Creates a 3D plot of the baseline and optimised flight path
 figure;
-subplot(1,2,1); 
-hold on; 
-grid on;
-plot3(Lb.Drone_Position(:,1),Lb.Drone_Position(:,3),Lb.Drone_Position(:,2),'LineWidth',1.3);
-plot3(Lo.Drone_Position(:,1),Lo.Drone_Position(:,3),Lo.Drone_Position(:,2),'LineWidth',1.3);
-plot3(P0.Center(1),P0.Center(3),P0.Center(2),'ks','MarkerFaceColor','k');
-xlabel('x (m)'); ylabel('z (m)'); zlabel('y (m)'); view(35,25);
-legend('Baseline','Optimised','Platform'); title('Flight paths');
+        subplot(1,2,1); 
+        hold on; 
+        grid on;
+        plot3(Lb.Drone_Position(:,1),Lb.Drone_Position(:,3),Lb.Drone_Position(:,2),'LineWidth',1.3);
+        plot3(Lo.Drone_Position(:,1),Lo.Drone_Position(:,3),Lo.Drone_Position(:,2),'LineWidth',1.3);
+        plot3(P0.Center(1),P0.Center(3),P0.Center(2),'ks','MarkerFaceColor','k');
+        xlabel('x (m)');
+        ylabel('z (m)'); 
+        zlabel('y (m)');
+        legend('Baseline','Optimised','Platform'); title('Flight paths');
 % Creates a normalised bar chart, 0 = no error, 1 = approaching failure limit 
-subplot(1,2,2);
-bar([Rb.posErr/Lim.pos Ro.posErr/Lim.pos; Rb.oriErr/Lim.ori Ro.oriErr/Lim.ori;
-Rb.relSpeed/Lim.vel Ro.relSpeed/Lim.vel; Rb.tLand/Lim.time Ro.tLand/Lim.time]);
-set(gca,'XTickLabel',{'Position','Orientation','Speed','Time'});
-ylabel('Value / limit  (1 = limit)'); 
-legend('Baseline','Optimised','Location','eastoutside'); 
-grid on;
-title('Normalised Touchdown Errors');
- 
+    subplot(1,2,2);
+        bar([Rb.posErr/Lim.pos Ro.posErr/Lim.pos; Rb.oriErr/Lim.ori Ro.oriErr/Lim.ori;
+        Rb.relSpeed/Lim.vel Ro.relSpeed/Lim.vel; Rb.tLand/Lim.time Ro.tLand/Lim.time]);
+        set(gca,'XTickLabel',{'Position','Orientation','Relative Speed','Time'});
+        ylabel('Value / limit  (1 = limit)'); 
+        legend('Baseline','Optimised','Location','eastoutside'); 
+        grid on;
+        title('Normalised Touchdown Performance');
+     
 % Sensitivity of the optimum to each parameter
-% One parameter at a time is moved by +/-5 % and +/-10 % of its allowed range
-% to measure the significance of a particular parameter
-fac = [-0.10 -0.05 0.05 0.10];
+fac = [-0.10 -0.05 0.05 0.10]; % Movement factor (%)
 Jsens = zeros(num_var,numel(fac));
 for i = 1:num_var
     for j = 1:numel(fac)
-        xs = xopt; xs(i) = min(max(xopt(i)+fac(j)*(ub(i)-lb(i)),lb(i)),ub(i));
-        Jsens(i,j) = cost(xs);
+        xs = xopt; % Creates copy of optimimum
+        xs(i) = min(max(xopt(i)+fac(j)*(ub(i)-lb(i)),lb(i)),ub(i)); % Applies the movment factor while ensuring the result stays within bounds
+        Jsens(i,j) = cost(xs); % Runs altered parameters through cost function 
     end
 end
-fprintf('\nSensitivity: change in J when one parameter moves by a fraction of its range (J_opt = %.3f)\n',Jopt);
+fprintf('\nSensitivity: change in J when one parameter changes (J_opt = %.3f)\n',Jopt);
 fprintf('%-28s %8s %8s %8s %8s\n','Parameter','-10%','-5%','+5%','+10%');
 for i = 1:num_var
     fprintf('%-28s %8.3f %8.3f %8.3f %8.3f\n',Var.labels{i},Jsens(i,:)-Jopt);
 end
 figure;
-bar(Jsens-Jopt); grid on;
-set(gca,'XTickLabel',Var.labels,'XTickLabelRotation',30);
-ylabel('Change in J'); legend('-10% of range','-5%','+5%','+10%','Location','best');
-title('Sensitivity of the optimum (one parameter changed at a time)');
+    bar(Jsens-Jopt); 
+    grid on;
+    set(gca,'XTickLabel',Var.labels,'XTickLabelRotation',30);
+    ylabel('Change in J'); 
+    legend('-10% of range','-5%','+5%','+10%','Location','best');
+    title('Sensitivity of the optimum');
 
-
-%% Task 4 - Model validation and performance evaluation
-% Compares the simulation with the CW1 motion-capture flight #2
-% "save('cw1_flight.mat','time','selected_data');" was added to the bottom
-% of CW1 to allow CW2 code to view and compare
- 
-CW1 = load('cw1_flight.mat','time','selected_data','PlatformCentroidRaw');
-
-expCentroid_mm = CW1.PlatformCentroidRaw;   % [mm]
-simCentroid_mm = 1000 * P0.Center;          % [mm] if P0.Center is in m
-
-centroidOffset_mm = simCentroid_mm - expCentroid_mm;
-
-fprintf('\nCentroid comparison\n');
-fprintf('Experimental centroid: [%.1f %.1f %.1f] mm\n', expCentroid_mm);
-fprintf('Sim centroid:          [%.1f %.1f %.1f] mm\n', simCentroid_mm);
-fprintf('Offset (sim - exp):    [%.1f %.1f %.1f] mm\n', centroidOffset_mm);
-
-t1  = 16.5;                                     % start of final descent in CW1 [s]
-t3  = 22.8;                                     % touchdown in CW1 [s]
-
-idx = find(CW1.time >= t1 & CW1.time <= t3);
-tm  = CW1.time(idx) - t1;                       % experiment time, 0 = start of final descent [s]
-Pm  = CW1.selected_data(idx,:);                 % experiment position [mm]
-Vm = ddt(Pm);                                   % experiment velocity [mm/s]
- 
-% Case 1: Task 1 controller. The CW1 platform was stationary, so platform motion
-% is switched off, and the sim starts where the experiment is at t1.
-Pv = P0;
-Pv.Axis_Amp = [0 0 0];
-Pv.Rotational_Amp = [0 0 0];
-Pv.Drone_Start_Position = P0.Center + Pm(1,:)/1000;       % [m]
- 
-% Case 2: as case 1, but the speed limits are set to the peak speeds in the experiment
-Pc = Pv;
-Pc.Approach_SpeedLim = max(hypot(Vm(:,1),Vm(:,3)))/1000;  % [m/s]
-Pc.Descent_SpeedLim  = max(-Vm(:,2))/1000;                % [m/s]
- 
-Case_Names = {'Task 1 parameters','Speed limits from experiment'};
-Case_P = {Pv, Pc};
-thr = 50;                                       % below this speed a heading is meaningless [mm/s]
- 
-% Experiment heading from the velocity vector (single marker, so no measured attitude)
-Vm_h    = hypot(Vm(:,1),Vm(:,3));               % [mm/s]
-Vm_3    = sqrt(sum(Vm.^2,2));                   % [mm/s]
-yaw_m   = atan2d(Vm(:,3),Vm(:,1));              % [deg]
-pitch_m = atan2d(Vm(:,2),Vm_h);                 % [deg]
- 
-fprintf('\nTASK 4: validation against CW1 motion capture (final descent, %.1f s)\n',tm(end));
-for c = 1:2
-    [R,Lg] = run_landing(Case_P{c},dt,Sim_Max);
-    Ps   = 1000*(Lg.Drone_Position - P0.Center);                % sim path in the CW1 frame [mm]
-    Ps_i = interp1(Lg.Time,Ps,min(tm,Lg.Time(end)));            % sim on the experiment time base [mm]
- 
-    % Position residuals (sim - experiment)
-    E  = Ps_i - Pm;                                             % [mm]
-    E3 = sqrt(sum(E.^2,2));                                     % 3D error [mm]
-    [E3max,im] = max(E3);
-    % Path error: distance from each experiment point to the nearest sim point (ignores timing)
-    Dist  = sqrt(sum((reshape(Pm,[],1,3) - reshape(Ps,1,[],3)).^2,3));
-    Epath = min(Dist,[],2);                                     % [mm]
- 
-    % Orientation residuals: flight-path yaw and pitch, found the same way as in CW1
-    Vs = [gradient(Ps_i(:,1),dt), gradient(Ps_i(:,2),dt), gradient(Ps_i(:,3),dt)];
-    Vs_h = hypot(Vs(:,1),Vs(:,3));
-    yaw_s   = atan2d(Vs(:,3),Vs(:,1));                          % [deg]
-    pitch_s = atan2d(Vs(:,2),Vs_h);                             % [deg]
-    Eyaw    = mod(yaw_s - yaw_m + 180,360) - 180;               % [deg]
-    Epitch  = pitch_s - pitch_m;                                % [deg]
-    Eyaw(~(Vs_h > thr & Vm_h > thr)) = NaN;                     % only compare when both are moving
-    Epitch(~(sqrt(sum(Vs.^2,2)) > thr & Vm_3 > thr)) = NaN;
- 
-    % Results
-    fprintf('\nCase %d: %s\n',c,Case_Names{c});
-    fprintf('  touchdown time (s):          sim %.2f | experiment %.2f\n',R.tLand,tm(end));
-    fprintf('  touchdown x, z from deck centre (mm): sim %.1f, %.1f | experiment %.1f, %.1f\n', ...
-        Ps(end,1),Ps(end,3),Pm(end,1),Pm(end,3));
-    fprintf('  touchdown height (mm):       sim %.1f | experiment %.1f\n',Ps(end,2),Pm(end,2));
-    fprintf('  touchdown speed (m/s):       sim %.3f | experiment %.3f\n',R.relSpeed,norm(Vm(end,:))/1000);
-    fprintf('  residual (sim - experiment)        x        y        z       3D\n');
-    fprintf('    mean / bias (mm)          %8.1f %8.1f %8.1f\n',mean(E,1));
-    fprintf('    std (mm)                  %8.1f %8.1f %8.1f\n',std(E,0,1));
-    fprintf('    RMSE (mm)                 %8.1f %8.1f %8.1f %8.1f\n',sqrt(mean(E.^2,1)),sqrt(mean(E3.^2)));
-    fprintf('    max |error| (mm)          %8.1f %8.1f %8.1f %8.1f\n',max(abs(E),[],1),E3max);
-    fprintf('  max 3D error occurs %.2f s into the descent\n',tm(im));
-    fprintf('  path error ignoring timing (mm): RMSE %.1f | max %.1f\n',sqrt(mean(Epath.^2)),max(Epath));
-    fprintf('  yaw error (deg):   RMSE %.1f | max %.1f\n',sqrt(mean(Eyaw.^2,'omitnan')),max(abs(Eyaw)));
-    fprintf('  pitch error (deg): RMSE %.1f | max %.1f\n',sqrt(mean(Epitch.^2,'omitnan')),max(abs(Epitch)));
- 
-    V(c).t = Lg.Time;   V(c).Ps = Ps;     V(c).E = E;          V(c).E3 = E3;
-    V(c).Epath = Epath; V(c).Eyaw = Eyaw; V(c).Epitch = Epitch;
-end
- 
-% Figures
-col = {'b','r'};
-ax  = 'xyz';
- 
-figure('Name','Task 4 position');
-for j = 1:3
-    subplot(3,1,j);
-    plot(tm,Pm(:,j),'k','LineWidth',2); hold on;
-    for c = 1:2, plot(V(c).t,V(c).Ps(:,j),col{c}); end
-    xlabel('time since start of final descent (s)'); ylabel(sprintf('%s (mm)',ax(j))); grid on;
-    if j == 1, legend('Experiment',Case_Names{:},'Location','best'); end
-    hold off;
-end
- 
-figure('Name','Task 4 residuals');
-for j = 1:4
-    subplot(4,1,j); hold on;
-    for c = 1:2
-        if j < 4
-            plot(tm,V(c).E(:,j),col{c});
-        else
-            plot(tm,V(c).E3,col{c});
-            plot(tm,V(c).Epath,[col{c} '--']);
-        end
-    end
-    xlabel('time since start of final descent (s)'); grid on;
-    if j < 4, ylabel(sprintf('%s residual (mm)',ax(j))); else, ylabel('3D error (mm)'); end
-    if j == 4, legend('3D error, case 1','path error, case 1','3D error, case 2','path error, case 2','Location','best'); end
-    hold off;
-end
- 
-figure('Name','Task 4 orientation');
-subplot(2,1,1); plot(tm,V(1).Eyaw,'b',tm,V(2).Eyaw,'r');
-ylabel('yaw error (deg)'); xlabel('time since start of final descent (s)'); grid on;
-legend(Case_Names{:},'Location','best');
-subplot(2,1,2); plot(tm,V(1).Epitch,'b',tm,V(2).Epitch,'r');
-ylabel('pitch error (deg)'); xlabel('time since start of final descent (s)'); grid on;
- 
-figure('Name','Task 4 path');
-plot3(Pm(:,1),Pm(:,2),Pm(:,3),'k','LineWidth',2); hold on;
-for c = 1:2
-    plot3(V(c).Ps(:,1),V(c).Ps(:,2),V(c).Ps(:,3),col{c});
-end
-plot3(0,0,0,'ks','MarkerFaceColor','k');
-xlabel('x (mm)');
-ylabel('y (mm)');
-zlabel('z (mm)');
-axis equal;
-view(35,25);
-grid on;
-legend('Experiment',Case_Names{:},'Deck centre','Location','best');
-hold off;
 
 %% ======================================================================
 %% Local functions (must stay at the very end of the file)
@@ -940,38 +791,36 @@ function [Platform_Position,Platform_Orientation,Platform_Velocity] = platform_p
     Platform_Velocity = P.Axis_Amp.*Angular_Frequency.* cos(Angular_Frequency*Current_Time+P.Phase(1:3));
     Platform_Orientation = P.Rotational_Amp.* sin(Angular_Frequency*Current_Time+P.Phase(4:6)) + P.Tilt;
 end
-% Task 3 Local Functions
-
-% This adds a cost of 100 to a candidate scenario which fails to land
-% This means failed runs are penalised even if they theoretically have
-% "better" cost.
+%% Function 1 @ Task 3
 function s = scenario_cost(R,W,Lim)
-    % Cost of one landing: weighted, limit-normalised errors + constraint penalty
     if ~R.landed
-        s = 100;                                   % never touched down
+        s = 100;    % if a training scenario results in failure, it is assigned a cost of 100
         return;
     end
-    % Weighting for W1...W4 specified earlier in task 3
-    % Each error is divided by its limit, if any of them fail, they recieve
-    % a penalty per failure
-    s = W(1)*R.posErr/Lim.pos + W(2)*R.oriErr/Lim.ori +W(3)*R.relSpeed/Lim.vel + W(4)*R.tLand/Lim.time;
-    fail = [R.deckErr/Lim.pos, R.oriErr/Lim.ori, R.relSpeed/Lim.vel, R.tLand/Lim.time] - 1;
-    s = s + 100*sum(max(fail,0));                  % penalty for broken constraints
+    s = W(1)*R.posErr/Lim.pos+...
+        W(2)*R.oriErr/Lim.ori+...
+        W(3)*R.relSpeed/Lim.vel+...
+        W(4)*R.tLand/Lim.time; % Calculates an initial cost of the landing
+    fail = [R.deckErr/Lim.pos, R.oriErr/Lim.ori, R.relSpeed/Lim.vel, R.tLand/Lim.time] - 1; % fail if value is > 0
+    s = s + 100*sum(max(fail,0));   % penalty for broken constraints
 end
 
 % Evaluates parameters across the 4 training scenarios listed earlier in
 % task 3
-function J = landing_cost(x,P0,names,Scen,dt,Sim_Max,W,Lim)
+%% Function 2 @ Task 3
+function J = landing_cost(x,P0,names,Train,dt,Sim_Max,W,Lim)
     % Average cost over the training scenarios for design vector x
     P = P0;
-    for i = 1:numel(names), P.(names{i}) = x(i); end
+    for i = 1:numel(names)
+        P.(names{i}) = x(i); % selects parameters from the candidate 
+    end
     J = 0;
-    for s = 1:size(Scen,1)
-        R = run_landing(apply_scen(P,Scen(s,:)),dt,Sim_Max);
-        J = J + scenario_cost(R,W,Lim)/size(Scen,1);
+    for s = 1:size(Train,1) % Runs for each row of the training matrix
+        R = run_landing(apply_scen(P,Train(s,:)),dt,Sim_Max); % Applies training scenario conditions
+        J = J + scenario_cost(R,W,Lim)/size(Train,1); % Finds the cost of that scenario
     end
 end
-% Automates the changing of the starting conditions
+% Changes the starting conditions
 function P = apply_scen(P,s)
     % s = [StartX StartHeight StartZ StartYaw(deg) PlatformPhase(deg)]
     P = apply_param(P,'StartX',s(1));
@@ -980,35 +829,41 @@ function P = apply_scen(P,s)
     P = apply_param(P,'StartYaw',s(4));
     P = apply_param(P,'PlatPhase',s(5));
 end
+
+%% Function 3 @ Task 3
 % This function performs differential evolution
-function [xb,fb,hist] = de_search(fun,lb,ub,initial_value,NP,Ngen,F,CR)
+function [best_solu,best_cost,hist] = de_search(fun,lb,ub,initial_value,Pop_Num,Gen_Num,Mut_Fac,Cross_Rate)
     num_var = numel(lb);
-    pop = lb + rand(NP,num_var).*(ub-lb);
-    %Generates random numbers within the upper/lower bound in a matrix
-    % Population, NP x number of parameters, num_var  
-    pop(1,:) = initial_value;
-    Cand_cost = zeros(NP,1);
-    for i = 1:NP, Cand_cost(i) = fun(pop(i,:)); end
-    hist = zeros(Ngen+1,1); 
-    hist(1) = min(Cand_cost);
-    for gen = 1:Ngen        % Current generation
-        for i = 1:NP        % Current candidate for the generation
-            other_Cand = setdiff(1:NP,i);   
-            sel_cand = other_Cand(randperm(NP-1,3)); % Creates and selects 3 different candidates 
-            % Randomly selects a candidate then substracts it it by the
-            % difference of the other 2 multipled by mutation factor
-            Mut = pop(sel_cand(1),:) + F*(pop(sel_cand(2),:)-pop(sel_cand(3),:));   
+    pop = lb + rand(Pop_Num,num_var).*(ub-lb); % Generates a matrix of random numbers then scales them within bounds
+    pop(1,:) = initial_value; % Replaces 1st rand ^ with baseline initial values (from task 1)
+    Cand_cost = zeros(Pop_Num,1); % Preallocation matrix
+    for i = 1:Pop_Num % for each row-
+        Cand_cost(i) = fun(pop(i,:)); % -calculates the cost
+    end
+    hist = zeros(Gen_Num+1,1); % +1 to include 0th generation for initial values
+    hist(1) = min(Cand_cost); % Creates a vector which records minimum cost for each generation
+    % This section is the mutation loop.
+    for gen = 1:Gen_Num        % Number of generations the inner loop is repeated for
+        for i = 1:Pop_Num        % Number of candidates processed for each generation
+            other_Cand = setdiff(1:Pop_Num,i);   % Makes vector of every other candidate (not the current candidate)
+            sel_cand = other_Cand(randperm(Pop_Num-1,3)); % Random selection of 3 different candidates
+            % Randomly selects a candidate then substracts it it by the difference of the other 2 multipled by mutation factor
+            Mut = pop(sel_cand(1),:) + Mut_Fac*(pop(sel_cand(2),:)-pop(sel_cand(3),:));   
             Trial = pop(i,:); % Creates a copy of the mutated candidate
-            Cross = rand(1,num_var) < CR; % Randomly selects a parameter to change
+            Cross = rand(1,num_var) < Cross_Rate; % Randomly selects a parameter to change (if rand value is less than CR it is selected to change)
             Cross(randi(num_var)) = true;   % Checks that at least 1 parameter was selected 
             Trial(Cross) = Mut(Cross);      % Replaces the selected parameter with a mutated parameter
             Trial = min(max(Trial,lb),ub);   % Forces the mutated parameter to be within the bounds
             Jtrial = fun(Trial); % Allows the cost of the mutated candidate to be calculated
-            if Jtrial <= Cand_cost(i), pop(i,:) = Trial; Cand_cost(i) = Jtrial; end   % if the cost of the mutation is lower, replaces original
+            if Jtrial <= Cand_cost(i) 
+                pop(i,:) = Trial; 
+                Cand_cost(i) = Jtrial; % if the cost of the mutation is lower, replaces original
+            end   
         end
         hist(gen+1) = min(Cand_cost);
     end
-    [fb,ib] = min(Cand_cost); xb = pop(ib,:);
+    [best_cost,best_i] = min(Cand_cost); 
+    best_solu = pop(best_i,:);
 end
 
 
